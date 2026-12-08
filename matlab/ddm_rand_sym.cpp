@@ -44,7 +44,7 @@ void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
         args.error("WrongInput", "bound(1) needs to be positive");
 
     /* draw samples */
-    DMBase* dm = DMBase::create(mu.ext(), bound.ext(), delta_t);
-    mex_draw_samples(*dm, n, seed, plhs[0], plhs[1]);
-    delete dm;
+    mex_draw_samples(args, [&] {
+        return DMBase::create(mu.ext(), bound.ext(), delta_t);
+    }, n, seed, plhs);
 }

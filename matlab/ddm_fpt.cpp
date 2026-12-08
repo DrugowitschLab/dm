@@ -71,8 +71,8 @@ void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
     const bool mnorm = args.mnorm(weighted ? 5 : 4);
 
     /* compute densities */
-    DMBase* dm = weighted ? DMBase::createw(mu.ext(), bound.ext(), k, delta_t) :
-                            DMBase::create(mu.ext(), bound.ext(), delta_t);
-    mex_compute_pdf(*dm, n, mnorm, plhs[0], plhs[1]);
-    delete dm;
+    mex_compute_pdf(args, [&] {
+        return weighted ? DMBase::createw(mu.ext(), bound.ext(), k, delta_t) :
+                          DMBase::create(mu.ext(), bound.ext(), delta_t);
+    }, n, mnorm, plhs);
 }

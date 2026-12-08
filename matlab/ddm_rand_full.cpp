@@ -55,12 +55,12 @@ void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
     args.check_bounds(b_lo, b_up);
 
     /* draw samples */
-    const ExtArray zero = ExtArray::const_array(0.0);
-    DMBase* dm = inv_leak != 0.0 ?
-        DMBase::create(mu.ext(), sig2.ext(), b_lo.ext(), b_up.ext(),
-                       zero, zero, delta_t, inv_leak) :
-        DMBase::create(mu.ext(), sig2.ext(), b_lo.ext(), b_up.ext(),
-                       zero, zero, delta_t);
-    mex_draw_samples(*dm, n, seed, plhs[0], plhs[1]);
-    delete dm;
+    mex_draw_samples(args, [&] {
+        const ExtArray zero = ExtArray::const_array(0.0);
+        return inv_leak != 0.0 ?
+            DMBase::create(mu.ext(), sig2.ext(), b_lo.ext(), b_up.ext(),
+                           zero, zero, delta_t, inv_leak) :
+            DMBase::create(mu.ext(), sig2.ext(), b_lo.ext(), b_up.ext(),
+                           zero, zero, delta_t);
+    }, n, seed, plhs);
 }

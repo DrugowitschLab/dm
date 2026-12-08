@@ -46,10 +46,10 @@ void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
     args.check_bounds(b_lo, b_up);
 
     /* draw samples */
-    DMBase* dm = DMBase::create(mu.ext(), ExtArray::const_array(1.0),
-                                b_lo.ext(), b_up.ext(),
-                                ExtArray::const_array(0.0), ExtArray::const_array(0.0),
-                                delta_t);
-    mex_draw_samples(*dm, n, seed, plhs[0], plhs[1]);
-    delete dm;
+    mex_draw_samples(args, [&] {
+        return DMBase::create(mu.ext(), ExtArray::const_array(1.0),
+                              b_lo.ext(), b_up.ext(),
+                              ExtArray::const_array(0.0), ExtArray::const_array(0.0),
+                              delta_t);
+    }, n, seed, plhs);
 }

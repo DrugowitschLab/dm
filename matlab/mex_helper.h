@@ -25,6 +25,9 @@
 #include <cstdarg>
 #include <cstdio>
 #include <cstring>
+#include <exception>
+#include <memory>
+#include <new>
 #include <random>
 
 
@@ -198,6 +201,29 @@ public:
         return std::strcmp(str, "yes") == 0;
     }
 
+    /* Runs f(), and raises the error fname:Failed if f() throws a C++
+     * exception. As MATLAB errors might not call destructors, f() must not
+     * raise MATLAB errors, and the error is raised only after all objects
+     * created by f() have been destroyed. */
+    template <typename F>
+    void run(F f) const
+    {
+        char msg[256] = "";
+        bool failed = true;
+        try {
+            f();
+            failed = false;
+        } catch (const std::bad_alloc&) {
+            std::snprintf(msg, sizeof(msg), "out of memory");
+        } catch (const std::exception& e) {
+            std::snprintf(msg, sizeof(msg), "%s", e.what());
+        } catch (...) {
+            std::snprintf(msg, sizeof(msg), "unknown error");
+        }
+        if (failed)
+            error("Failed", "Computation failed: %s", msg);
+    }
+
 private:
     static bool is_real_double(const mxArray* a)
     {
@@ -210,37 +236,49 @@ private:
 };
 
 
-/* computes the first-passage time densities of dm in n steps into new
- * 1 x n arrays g1 and g2, normalised if mnorm is true */
-inline void mex_compute_pdf(DMBase& dm, int n, bool mnorm,
-                            mxArray*& g1, mxArray*& g2)
+/* Computes the first-passage time densities of the model returned by
+ * create_dm() in n steps into new 1 x n arrays plhs[0] and plhs[1],
+ * normalised if mnorm is true. */
+template <typename F>
+void mex_compute_pdf(const MexArgs& args, F create_dm, int n, bool mnorm,
+                     mxArray* plhs[])
 {
-    g1 = mxCreateDoubleMatrix(1, n, mxREAL);
-    g2 = mxCreateDoubleMatrix(1, n, mxREAL);
-    ExtArray g1_ext(ExtArray::shared_noowner(mxGetDoubles(g1)), n);
-    ExtArray g2_ext(ExtArray::shared_noowner(mxGetDoubles(g2)), n);
-    dm.pdfseq(n, g1_ext, g2_ext);
-    if (mnorm) dm.mnorm(g1_ext, g2_ext);
+    plhs[0] = mxCreateDoubleMatrix(1, n, mxREAL);
+    plhs[1] = mxCreateDoubleMatrix(1, n, mxREAL);
+    double* g1 = mxGetDoubles(plhs[0]);
+    double* g2 = mxGetDoubles(plhs[1]);
+    args.run([&] {
+        std::unique_ptr<DMBase> dm(create_dm());
+        ExtArray g1_ext(ExtArray::shared_noowner(g1), n);
+        ExtArray g2_ext(ExtArray::shared_noowner(g2), n);
+        dm->pdfseq(n, g1_ext, g2_ext);
+        if (mnorm) dm->mnorm(g1_ext, g2_ext);
+    });
 }
 
 
-/* draws n first-passage times and bounds (true = upper) from dm into new
- * 1 x n arrays t and b, with a random seed if seed is 0 */
-inline void mex_draw_samples(DMBase& dm, int n, int seed,
-                             mxArray*& t, mxArray*& b)
+/* Draws n first-passage times and bounds (true = upper) from the model
+ * returned by create_dm() into new 1 x n arrays plhs[0] and plhs[1], with a
+ * random seed if seed is 0. */
+template <typename F>
+void mex_draw_samples(const MexArgs& args, F create_dm, int n, int seed,
+                      mxArray* plhs[])
 {
-    t = mxCreateDoubleMatrix(1, n, mxREAL);
-    b = mxCreateLogicalMatrix(1, n);
-    double* t_data = mxGetDoubles(t);
-    mxLogical* b_data = mxGetLogicals(b);
-    DMBase::rngeng_t rngeng;
-    if (seed == 0) rngeng.seed(std::random_device()());
-    else rngeng.seed(seed);
-    for (int i = 0; i < n; ++i) {
-        const DMSample s = dm.rand(rngeng);
-        t_data[i] = s.t();
-        b_data[i] = s.upper_bound();
-    }
+    plhs[0] = mxCreateDoubleMatrix(1, n, mxREAL);
+    plhs[1] = mxCreateLogicalMatrix(1, n);
+    double* t = mxGetDoubles(plhs[0]);
+    mxLogical* b = mxGetLogicals(plhs[1]);
+    args.run([&] {
+        std::unique_ptr<DMBase> dm(create_dm());
+        DMBase::rngeng_t rngeng;
+        if (seed == 0) rngeng.seed(std::random_device()());
+        else rngeng.seed(seed);
+        for (int i = 0; i < n; ++i) {
+            const DMSample s = dm->rand(rngeng);
+            t[i] = s.t();
+            b[i] = s.upper_bound();
+        }
+    });
 }
 
 #endif  // MEX_HELPER_H

@@ -71,11 +71,11 @@ void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
     const bool mnorm = args.mnorm(has_inv_leak ? 9 : 8);
 
     /* compute densities; bound derivatives are 0 beyond the given vectors */
-    DMBase* dm = inv_leak != 0.0 ?
-        DMBase::create(mu.ext(), sig2.ext(), b_lo.ext(), b_up.ext(),
-                       b_lo_deriv.ext(0.0), b_up_deriv.ext(0.0), delta_t, inv_leak) :
-        DMBase::create(mu.ext(), sig2.ext(), b_lo.ext(), b_up.ext(),
-                       b_lo_deriv.ext(0.0), b_up_deriv.ext(0.0), delta_t);
-    mex_compute_pdf(*dm, n, mnorm, plhs[0], plhs[1]);
-    delete dm;
+    mex_compute_pdf(args, [&] {
+        return inv_leak != 0.0 ?
+            DMBase::create(mu.ext(), sig2.ext(), b_lo.ext(), b_up.ext(),
+                           b_lo_deriv.ext(0.0), b_up_deriv.ext(0.0), delta_t, inv_leak) :
+            DMBase::create(mu.ext(), sig2.ext(), b_lo.ext(), b_up.ext(),
+                           b_lo_deriv.ext(0.0), b_up_deriv.ext(0.0), delta_t);
+    }, n, mnorm, plhs);
 }
