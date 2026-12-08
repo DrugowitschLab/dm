@@ -19,7 +19,7 @@ function [t, b] = ddm_rand_asym(mu, b_lo, b_up, delta_t, n, seed)
 % The returned t and b are 1 x n vectors of first-passage times, and logicals
 % that are true if the upper bound was hit. If seed is given and not 0, it
 % is used as the seed for the random number generator, and a random seed is
-% used otherwise.
+% used otherwise. seed needs to be an integer between -2^31 and 2^31 - 1.
 %
 % Unless stated otherwise, samples are drawn by simulating trajectories in
 % steps of delta_t, using the Euler-Maruyama method. As these trajectories
@@ -29,6 +29,9 @@ function [t, b] = ddm_rand_asym(mu, b_lo, b_up, delta_t, n, seed)
 % by the much faster method described in Drugowitsch (2016) "Fast and accurate
 % Monte Carlo sampling of first-passage times from Wiener diffusion models",
 % Sci Rep 6, 20490.
+%
+% Sampling continues until a bound is reached. Thus, it can take very long for
+% models that rarely reach the bounds, and cannot be interrupted.
 %
 % Copyright (c) 2013, 2014 Jan Drugowitsch
 % All rights reserved.
