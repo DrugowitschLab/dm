@@ -136,18 +136,18 @@ end
 
 
 function errors
-expect_error(@() ddm_rand_sym(0.5, 1, 1e-3));
-expect_error(@() ddm_rand_sym(0.5, 1, 1e-3, 10, 1, 1));
-expect_error(@() ddm_rand_sym(0.5, 1, 0, 10));
-expect_error(@() ddm_rand_sym(0.5, 1, 1e-3, 0));
-expect_error(@() ddm_rand_sym(0.5, [1 1; 1 1], 1e-3, 10));
-expect_error(@() ddm_rand_asym(0.5, -1, 1, 1e-3));
-expect_error(@() ddm_rand_asym(0.5, -1, 1, 1e-3, 10, 1, 1));
-expect_error(@() ddm_rand_asym(0.5, -1, 1, 0, 10));
-expect_error(@() ddm_rand_asym(0.5, -1, 1, 1e-3, 0));
-expect_error(@() ddm_rand_full(0.5, 1, -1, 1, 1e-3));
-expect_error(@() ddm_rand_full(0.5, 1, -1, 1, 1e-3, 10, 0, 1, 1));
-expect_error(@() ddm_rand_full(0.5, 1, -1, 1, 0, 10));
-expect_error(@() ddm_rand_full(0.5, 1, -1, 1, 1e-3, 0));
-expect_error(@() ddm_rand_full(0.5, 1, -1, 1, 1e-3, 10, -0.5));
+expect_error(@() ddm_rand_sym(0.5, 1, 1e-3), 'ddm_rand_sym:WrongInputs');
+expect_error(@() ddm_rand_sym(0.5, 1, 1e-3, 10, 1, 1), 'ddm_rand_sym:WrongInputs');
+expect_error(@() ddm_rand_sym(0.5, 1, 0, 10), 'ddm_rand_sym:WrongInput');
+expect_error(@() ddm_rand_sym(0.5, 1, 1e-3, 0), 'ddm_rand_sym:WrongInput');
+expect_error(@() ddm_rand_sym(0.5, [1 1; 1 1], 1e-3, 10), 'ddm_rand_sym:WrongInput');
+expect_error(@() ddm_rand_asym(0.5, -1, 1, 1e-3), 'ddm_rand_asym:WrongInputs');
+expect_error(@() ddm_rand_asym(0.5, -1, 1, 1e-3, 10, 1, 1), 'ddm_rand_asym:WrongInputs');
+expect_error(@() ddm_rand_asym(0.5, -1, 1, 0, 10), 'ddm_rand_asym:WrongInput');
+expect_error(@() ddm_rand_asym(0.5, -1, 1, 1e-3, 0), 'ddm_rand_asym:WrongInput');
+expect_error(@() ddm_rand_full(0.5, 1, -1, 1, 1e-3), 'ddm_rand_full:WrongInputs');
+expect_error(@() ddm_rand_full(0.5, 1, -1, 1, 1e-3, 10, 0, 1, 1), 'ddm_rand_full:WrongInputs');
+expect_error(@() ddm_rand_full(0.5, 1, -1, 1, 0, 10), 'ddm_rand_full:WrongInput');
+expect_error(@() ddm_rand_full(0.5, 1, -1, 1, 1e-3, 0), 'ddm_rand_full:WrongInput');
+expect_error(@() ddm_rand_full(0.5, 1, -1, 1, 1e-3, 10, -0.5), 'ddm_rand_full:WrongInput');
 end

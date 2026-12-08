@@ -86,7 +86,7 @@ void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
                           "Third input argument expected to be a double");
     if (!MEX_ARGIN_IS_REAL_DOUBLE(3))
         mexErrMsgIdAndTxt("ddm_fpt:WrongInput",
-                          "Forth input argument expected to be a double");
+                          "Fourth input argument expected to be a double");
     int mu_size = std::max(mxGetN(prhs[0]), mxGetM(prhs[0]));
     int bound_size = std::max(mxGetN(prhs[1]), mxGetM(prhs[1]));
     ExtArray mu(ExtArray::shared_noowner(mxGetPr(prhs[0])), mu_size);
@@ -98,7 +98,7 @@ void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
                           "delta_t needs to be larger than 0.0");
     if (t_max <= delta_t)
         mexErrMsgIdAndTxt("ddm_fpt:WrongInput",
-                          "t_max needs to be at least as large as delta_t");
+                          "t_max needs to be larger than delta_t");
     
     /* Process possible 5th non-string argument */
     bool weighted_ddm = false;

@@ -80,10 +80,10 @@ void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
         mexErrMsgIdAndTxt("ddm_rand_full:WrongInput",
                           "Sixth input argument expected to be a double");
     if (nrhs >= 7 && !MEX_ARGIN_IS_REAL_DOUBLE(6))
-        mexErrMsgIdAndTxt("ddm_rand_sym:WrongInput",
+        mexErrMsgIdAndTxt("ddm_rand_full:WrongInput",
                           "Seventh input argument expected to be a double");
     if (nrhs >= 8 && !MEX_ARGIN_IS_REAL_DOUBLE(7))
-        mexErrMsgIdAndTxt("ddm_rand_sym:WrongInput",
+        mexErrMsgIdAndTxt("ddm_rand_full:WrongInput",
                           "Eighth input argument expected to be a double");
     int mu_size = std::max(mxGetN(prhs[0]), mxGetM(prhs[0]));
     int sig2_size = std::max(mxGetN(prhs[1]), mxGetM(prhs[1]));
@@ -102,7 +102,7 @@ void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
                           "delta_t needs to be larger than 0.0");
     if (n <= 0)
         mexErrMsgIdAndTxt("ddm_rand_full:WrongInput",
-                          "n needs to be larger than 1");
+                          "n needs to be larger than 0");
     bool has_leak = false;
     double inv_leak = 0.0;
     if (nrhs >= 7) {

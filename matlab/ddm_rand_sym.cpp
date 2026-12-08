@@ -43,12 +43,12 @@ void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
 
     /* Check argument number */
     if (nlhs != 2) {
-        mexErrMsgIdAndTxt("ddm_fpt:WrongOutputs", 
+        mexErrMsgIdAndTxt("ddm_rand_sym:WrongOutputs", 
                           "Wrong number of output arguments");
     }
     if (nrhs != 4 && nrhs != 5) {
-        mexErrMsgIdAndTxt("ddm_fpt:WrongInputs",
-                          "Too few input arguments");
+        mexErrMsgIdAndTxt("ddm_rand_sym:WrongInputs",
+                          "Wrong number of input arguments");
     }
 
     /* Process first 4 arguments */
@@ -63,7 +63,7 @@ void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
                           "Third input argument expected to be a double");
     if (!MEX_ARGIN_IS_REAL_DOUBLE(3))
         mexErrMsgIdAndTxt("ddm_rand_sym:WrongInput",
-                          "Forth input argument expected to be a double");
+                          "Fourth input argument expected to be a double");
     if (nrhs == 5 && !MEX_ARGIN_IS_REAL_DOUBLE(4))
         mexErrMsgIdAndTxt("ddm_rand_sym:WrongInput",
                           "Fifth input argument expected to be a double");
@@ -77,11 +77,11 @@ void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
     if (nrhs == 5)
         rngseed = (int) mxGetScalar(prhs[4]);
     if (delta_t <= 0.0)
-        mexErrMsgIdAndTxt("ddm_fpt:WrongInput",
+        mexErrMsgIdAndTxt("ddm_rand_sym:WrongInput",
                           "delta_t needs to be larger than 0.0");
     if (n <= 0)
-        mexErrMsgIdAndTxt("ddm_fpt:WrongInput",
-                          "n needs to be larger than 1");
+        mexErrMsgIdAndTxt("ddm_rand_sym:WrongInput",
+                          "n needs to be larger than 0");
     
     /* reserve space for output */
     plhs[0] = mxCreateDoubleMatrix(1, n, mxREAL);

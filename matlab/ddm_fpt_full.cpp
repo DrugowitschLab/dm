@@ -94,7 +94,7 @@ void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
                           "Seventh input argument expected to be a double");
     if (!MEX_ARGIN_IS_REAL_DOUBLE(7))
         mexErrMsgIdAndTxt("ddm_fpt_full:WrongInput",
-                          "Eight input argument expected to be a double");
+                          "Eighth input argument expected to be a double");
     int mu_size = std::max(mxGetN(prhs[0]), mxGetM(prhs[0]));
     int sig2_size = std::max(mxGetN(prhs[1]), mxGetM(prhs[1]));
     int b_lo_size = std::max(mxGetN(prhs[2]), mxGetM(prhs[2]));
@@ -114,7 +114,7 @@ void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
                           "delta_t needs to be larger than 0.0");
     if (t_max <= delta_t)
         mexErrMsgIdAndTxt("ddm_fpt_full:WrongInput",
-                          "t_max needs to be at least as large as delta_t");
+                          "t_max needs to be larger than delta_t");
 
     /* Process possible 9th non-string argument */
     int cur_argin = 8;

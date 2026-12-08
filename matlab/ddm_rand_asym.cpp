@@ -45,32 +45,32 @@ void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
 
     /* Check argument number */
     if (nlhs != 2) {
-        mexErrMsgIdAndTxt("ddm_fpt:WrongOutputs", 
+        mexErrMsgIdAndTxt("ddm_rand_asym:WrongOutputs", 
                           "Wrong number of output arguments");
     }
     if (nrhs != 5 && nrhs != 6) {
-        mexErrMsgIdAndTxt("ddm_fpt:WrongInputs",
-                          "Too few input arguments");
+        mexErrMsgIdAndTxt("ddm_rand_asym:WrongInputs",
+                          "Wrong number of input arguments");
     }
 
     /* Process first 4 arguments */
     if (!MEX_ARGIN_IS_REAL_VECTOR(0))
-        mexErrMsgIdAndTxt("ddm_rand_sym:WrongInput",
+        mexErrMsgIdAndTxt("ddm_rand_asym:WrongInput",
                           "First input argument expected to be a vector");
     if (!MEX_ARGIN_IS_REAL_VECTOR(1))
-        mexErrMsgIdAndTxt("ddm_rand_sym:WrongInput",
+        mexErrMsgIdAndTxt("ddm_rand_asym:WrongInput",
                           "Second input argument expected to be a vector");
     if (!MEX_ARGIN_IS_REAL_VECTOR(2))
-        mexErrMsgIdAndTxt("ddm_rand_sym:WrongInput",
+        mexErrMsgIdAndTxt("ddm_rand_asym:WrongInput",
                           "Third input argument expected to be a vector");
     if (!MEX_ARGIN_IS_REAL_DOUBLE(3))
-        mexErrMsgIdAndTxt("ddm_rand_sym:WrongInput",
+        mexErrMsgIdAndTxt("ddm_rand_asym:WrongInput",
                           "Fourth input argument expected to be a double");
     if (!MEX_ARGIN_IS_REAL_DOUBLE(4))
-        mexErrMsgIdAndTxt("ddm_rand_sym:WrongInput",
+        mexErrMsgIdAndTxt("ddm_rand_asym:WrongInput",
                           "Fifth input argument expected to be a double");
     if (nrhs == 6 && !MEX_ARGIN_IS_REAL_DOUBLE(5))
-        mexErrMsgIdAndTxt("ddm_rand_sym:WrongInput",
+        mexErrMsgIdAndTxt("ddm_rand_asym:WrongInput",
                           "Sixth input argument expected to be a double");
     int mu_size = std::max(mxGetN(prhs[0]), mxGetM(prhs[0]));
     int b_lo_size = std::max(mxGetN(prhs[1]), mxGetM(prhs[1]));
@@ -84,11 +84,11 @@ void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
     if (nrhs == 6)
         rngseed = (int) mxGetScalar(prhs[5]);
     if (delta_t <= 0.0)
-        mexErrMsgIdAndTxt("ddm_fpt:WrongInput",
+        mexErrMsgIdAndTxt("ddm_rand_asym:WrongInput",
                           "delta_t needs to be larger than 0.0");
     if (n <= 0)
-        mexErrMsgIdAndTxt("ddm_fpt:WrongInput",
-                          "n needs to be larger than 1");
+        mexErrMsgIdAndTxt("ddm_rand_asym:WrongInput",
+                          "n needs to be larger than 0");
     
     /* reserve space for output */
     plhs[0] = mxCreateDoubleMatrix(1, n, mxREAL);

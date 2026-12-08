@@ -146,26 +146,26 @@ end
 
 
 function errors
-expect_error(@() ddm_fpt(0.5, 1, 0.01));
-expect_error(@() ddm_fpt([0.5 1; 1 1], 1, 0.01, 1));
-expect_error(@() ddm_fpt(0.5, 1i, 0.01, 1));
-expect_error(@() ddm_fpt(0.5, 1, [0.01 0.02], 1));
-expect_error(@() ddm_fpt(0.5, 1, 0, 1));
-expect_error(@() ddm_fpt(0.5, 1, -0.01, 1));
-expect_error(@() ddm_fpt(0.5, 1, 0.01, -1));
-expect_error(@() ddm_fpt(0.5, 1, 0.01, 1, 'mnorm'));
-expect_error(@() ddm_fpt(0.5, 1, 0.01, 1, 'mnorm', 'maybe'));
-expect_error(@() ddm_fpt(0.5, 1, 0.01, 1, 'norm', 'yes'));
-expect_error(@() ddm_fpt(0.5, 1, 0.01, 1, 'mnorm', 'yes', 1));
-expect_error(@() ddm_fpt(0.5, 1, 0.01, 1, [1 2]));
+expect_error(@() ddm_fpt(0.5, 1, 0.01), 'ddm_fpt:WrongInputs');
+expect_error(@() ddm_fpt([0.5 1; 1 1], 1, 0.01, 1), 'ddm_fpt:WrongInput');
+expect_error(@() ddm_fpt(0.5, 1i, 0.01, 1), 'ddm_fpt:WrongInput');
+expect_error(@() ddm_fpt(0.5, 1, [0.01 0.02], 1), 'ddm_fpt:WrongInput');
+expect_error(@() ddm_fpt(0.5, 1, 0, 1), 'ddm_fpt:WrongInput');
+expect_error(@() ddm_fpt(0.5, 1, -0.01, 1), 'ddm_fpt:WrongInput');
+expect_error(@() ddm_fpt(0.5, 1, 0.01, -1), 'ddm_fpt:WrongInput');
+expect_error(@() ddm_fpt(0.5, 1, 0.01, 1, 'mnorm'), 'ddm_fpt:WrongInput');
+expect_error(@() ddm_fpt(0.5, 1, 0.01, 1, 'mnorm', 'maybe'), 'ddm_fpt:WrongInput');
+expect_error(@() ddm_fpt(0.5, 1, 0.01, 1, 'norm', 'yes'), 'ddm_fpt:WrongInput');
+expect_error(@() ddm_fpt(0.5, 1, 0.01, 1, 'mnorm', 'yes', 1), 'ddm_fpt:WrongInputs');
+expect_error(@() ddm_fpt(0.5, 1, 0.01, 1, [1 2]), 'ddm_fpt:WrongInput');
 end
 
 
 function full_errors
-expect_error(@() ddm_fpt_full(0.5, 1, -1, 1, 0, 0, 0.01));
-expect_error(@() ddm_fpt_full(0.5, 1, -1, 1, 0, 0, 0, 1));
-expect_error(@() ddm_fpt_full(0.5, 1, -1, 1, 0, 0, 0.01, 1, -0.5));
-expect_error(@() ddm_fpt_full(0.5, 1, -1, 1, 0, 0, 0.01, 1, [1 2]));
-expect_error(@() ddm_fpt_full(0.5, 1, -1, 1, 0, 0, 0.01, 1, 0, 'mnorm'));
-expect_error(@() ddm_fpt_full(0.5, 'a', -1, 1, 0, 0, 0.01, 1));
+expect_error(@() ddm_fpt_full(0.5, 1, -1, 1, 0, 0, 0.01), 'ddm_fpt_full:WrongInputs');
+expect_error(@() ddm_fpt_full(0.5, 1, -1, 1, 0, 0, 0, 1), 'ddm_fpt_full:WrongInput');
+expect_error(@() ddm_fpt_full(0.5, 1, -1, 1, 0, 0, 0.01, 1, -0.5), 'ddm_fpt_full:WrongInput');
+expect_error(@() ddm_fpt_full(0.5, 1, -1, 1, 0, 0, 0.01, 1, [1 2]), 'ddm_fpt_full:WrongInput');
+expect_error(@() ddm_fpt_full(0.5, 1, -1, 1, 0, 0, 0.01, 1, 0, 'mnorm'), 'ddm_fpt_full:WrongInput');
+expect_error(@() ddm_fpt_full(0.5, 'a', -1, 1, 0, 0, 0.01, 1), 'ddm_fpt_full:WrongInput');
 end
