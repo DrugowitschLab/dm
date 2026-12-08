@@ -36,6 +36,13 @@ jobs:
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
         python: ["3.9", "3.11", "3.13", "3.15", "3.14t"]
+        # Python 3.9 is not provided for newer Ubuntu versions
+        exclude:
+          - os: ubuntu-latest
+            python: "3.9"
+        include:
+          - os: ubuntu-24.04
+            python: "3.9"
     defaults:
       run:
         shell: bash
@@ -51,7 +58,8 @@ jobs:
 
   python-numpy1:
     name: Python ${{ matrix.python }}, NumPy ${{ matrix.numpy }}
-    runs-on: ubuntu-latest
+    # Python 3.9 is not provided for newer Ubuntu versions
+    runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:
