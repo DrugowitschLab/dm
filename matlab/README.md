@@ -1,7 +1,7 @@
 MATLAB / Octave interface
 =========================
 
-**Note:** starting with version 1.1.0, the MATLAB interface has only been tested with [GNU Octave](https://octave.org), not with MATLAB itself (see [GNU Octave](#gnu-octave)).
+**Note:** starting with version 1.1.0, the interface is tested with [GNU Octave](https://octave.org) (see [GNU Octave](#gnu-octave)), and with MATLAB only by the automated tests on Linux (see [Testing](#testing)). It has not otherwise been used with MATLAB since then.
 
 The interface consists of the following MEX functions:
 
@@ -47,7 +47,7 @@ The tests in [tests/](tests/) are run by calling
 run_tests
 ```
 
-at the MATLAB prompt in the [tests/](tests/) folder, after compiling the MEX functions. `run_tests` raises an error if any of the tests fail.
+at the MATLAB prompt in the [tests/](tests/) folder, after compiling the MEX functions. `run_tests` raises an error if any of the tests fail. The tests are run with both GNU Octave and MATLAB on Linux for every push and pull request, by the GitHub Actions workflow in [../.github/workflows/tests.yml](../.github/workflows/tests.yml).
 
 
 GNU Octave
