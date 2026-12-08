@@ -12,383 +12,386 @@
 
 #include "../src/ddm_fpt_lib.h"
 
+#include <climits>
+#include <cmath>
+#include <exception>
+#include <memory>
+#include <new>
+#include <random>
+#include <string>
+
 /* PyArg_ParseTupleAndKeywords() expects a non-const keyword list before
  * Python 3.13, even though it does not modify it */
 #define KWLIST(kwlist) const_cast<char**>(kwlist)
 
 
-/* evaluates if given array is non-empty 1D NumPy with double elements */
-int is1DDoubleArray(PyArrayObject* x)
+namespace {
+
+/* owned reference to a Python object, released when going out of scope */
+class PyRef {
+public:
+    explicit PyRef(PyObject* obj = nullptr) : obj_(obj) {}
+    ~PyRef() { Py_XDECREF(obj_); }
+    PyRef(const PyRef&) = delete;
+    PyRef& operator=(const PyRef&) = delete;
+
+    PyObject* get() const { return obj_; }
+    void reset(PyObject* obj) { Py_XDECREF(obj_); obj_ = obj; }
+    explicit operator bool() const { return obj_ != nullptr; }
+
+private:
+    PyObject* obj_;
+};
+
+
+/* Non-empty 1D array of doubles, converted from a Python object.
+ *
+ * Accepts scalars and any array-like object (NumPy arrays, lists, ...) whose
+ * elements can be safely cast to double, and that contains no NaN. The data is
+ * copied only if needed to get a contiguous, aligned array of native doubles. */
+class InputArray {
+public:
+    /* returns false and sets a Python exception if conversion fails */
+    bool convert(PyObject* obj, const char* name)
+    {
+        arr_.reset(PyArray_FROMANY(obj, NPY_DOUBLE, 0, 0, NPY_ARRAY_IN_ARRAY));
+        if (!arr_) return false;
+        PyArrayObject* a = reinterpret_cast<PyArrayObject*>(arr_.get());
+        if (PyArray_NDIM(a) > 1) {
+            PyErr_Format(PyExc_ValueError, "%s must be a scalar or 1D array", name);
+            return false;
+        }
+        const npy_intp size = PyArray_SIZE(a);
+        if (size == 0) {
+            PyErr_Format(PyExc_ValueError, "%s must not be empty", name);
+            return false;
+        }
+        if (size > INT_MAX) {
+            PyErr_Format(PyExc_ValueError, "%s has too many elements", name);
+            return false;
+        }
+        const double* data = static_cast<double*>(PyArray_DATA(a));
+        for (npy_intp i = 0; i < size; ++i)
+            if (std::isnan(data[i])) {
+                PyErr_Format(PyExc_ValueError, "%s must not contain NaN", name);
+                return false;
+            }
+        ext_ = ExtArray(ExtArray::shared_noowner(const_cast<double*>(data)),
+                        static_cast<int>(size));
+        return true;
+    }
+
+    const ExtArray& ext() const { return ext_; }
+    double operator[](int i) const { return ext_[i]; }
+    int size() const { return ext_.size(); }
+
+private:
+    PyRef arr_;
+    ExtArray ext_ = ExtArray::const_array(0.0);
+};
+
+
+/* pair of 1D output arrays of given size and types */
+class OutputArrays {
+public:
+    OutputArrays(npy_intp n, int type1, int type2)
+    : n_(n), a1_(PyArray_SimpleNew(1, &n_, type1)),
+      a2_(a1_ ? PyArray_SimpleNew(1, &n_, type2) : nullptr) {}
+
+    /* false if allocation failed, with Python exception set */
+    explicit operator bool() const { return a1_ && a2_; }
+
+    void* data1() const { return PyArray_DATA(reinterpret_cast<PyArrayObject*>(a1_.get())); }
+    void* data2() const { return PyArray_DATA(reinterpret_cast<PyArrayObject*>(a2_.get())); }
+
+    /* returns new reference to tuple (array1, array2) */
+    PyObject* tuple() const { return PyTuple_Pack(2, a1_.get(), a2_.get()); }
+
+private:
+    npy_intp n_;
+    PyRef a1_, a2_;
+};
+
+
+/* ExtArray using the given output memory of n doubles */
+ExtArray output_ext(void* data, int n)
 {
-    if (!(PyArray_NDIM(x) == 1 && PyArray_DIM(x, 0) > 0 &&
-          PyArray_TYPE(x) == NPY_DOUBLE)) {
-        PyErr_SetString(PyExc_ValueError,
-                        "Array(s) must be non-empty 1D array of type Float");
-        return 0;
-    } else
-        return 1;
+    return ExtArray(ExtArray::shared_noowner(static_cast<double*>(data)), 0.0, n);
 }
 
 
-/* method fpt(mu, bound, dt, tmax, ...) */
+/* Runs f() with the GIL released, such that other Python threads can run
+ * concurrently. Converts C++ exceptions into Python exceptions. Returns
+ * false if f() threw an exception. f() must not call the Python C API. */
+template <typename F>
+bool run_without_gil(F f)
+{
+    enum { SUCCESS, NO_MEMORY, FAILURE } status = SUCCESS;
+    std::string what;
+    Py_BEGIN_ALLOW_THREADS
+    try {
+        f();
+    } catch (const std::bad_alloc&) {
+        status = NO_MEMORY;
+    } catch (const std::exception& e) {
+        status = FAILURE;
+        try { what = e.what(); } catch (...) {}
+    } catch (...) {
+        status = FAILURE;
+    }
+    Py_END_ALLOW_THREADS
+    if (status == NO_MEMORY) {
+        PyErr_NoMemory();
+        return false;
+    } else if (status == FAILURE) {
+        PyErr_Format(PyExc_RuntimeError, "computation failed: %s", what.c_str());
+        return false;
+    }
+    return true;
+}
+
+
+/* argument checks; each returns false and sets a Python exception on failure */
+
+bool check_dt(double dt)
+{
+    if (!(dt > 0.0)) {
+        PyErr_SetString(PyExc_ValueError, "dt needs to be larger than 0");
+        return false;
+    }
+    return true;
+}
+
+/* checks dt and tmax, and sets n_max to the number of time steps */
+bool check_dt_tmax(double dt, double t_max, int& n_max)
+{
+    if (!check_dt(dt)) return false;
+    if (!(t_max > 0.0)) {
+        PyErr_SetString(PyExc_ValueError, "tmax needs to be larger than 0");
+        return false;
+    }
+    const double n_steps = std::ceil(t_max / dt);
+    if (!(n_steps <= INT_MAX)) {
+        PyErr_SetString(PyExc_ValueError, "tmax / dt is too large");
+        return false;
+    }
+    n_max = static_cast<int>(n_steps);
+    return true;
+}
+
+bool check_n(int n)
+{
+    if (n <= 0) {
+        PyErr_SetString(PyExc_ValueError, "n needs to be larger than 0");
+        return false;
+    }
+    return true;
+}
+
+/* checks that the initial bounds are below / above 0 */
+bool check_bounds(double b_lo0, const char* name_lo, double b_up0, const char* name_up)
+{
+    if (!(b_lo0 < 0.0)) {
+        PyErr_Format(PyExc_ValueError, "%s[0] needs to be negative", name_lo);
+        return false;
+    }
+    if (!(b_up0 > 0.0)) {
+        PyErr_Format(PyExc_ValueError, "%s[0] needs to be positive", name_up);
+        return false;
+    }
+    return true;
+}
+
+bool check_bound(double bound0)
+{
+    if (!(bound0 > 0.0)) {
+        PyErr_SetString(PyExc_ValueError, "bound[0] needs to be positive");
+        return false;
+    }
+    return true;
+}
+
+
+/* computes densities of dm in n_max steps into g1 / g2, normalised if mnorm */
+void compute_pdf(DMBase& dm, int n_max, bool mnorm, void* g1_data, void* g2_data)
+{
+    ExtArray g1 = output_ext(g1_data, n_max);
+    ExtArray g2 = output_ext(g2_data, n_max);
+    dm.pdfseq(n_max, g1, g2);
+    if (mnorm) dm.mnorm(g1, g2);
+}
+
+/* draws n samples from dm into t / b, seeded from random device if seed = 0 */
+void draw_samples(DMBase& dm, int n, int seed, void* t_data, void* b_data)
+{
+    double* t = static_cast<double*>(t_data);
+    npy_bool* b = static_cast<npy_bool*>(b_data);
+    DMBase::rngeng_t rngeng;
+    if (seed == 0) rngeng.seed(std::random_device()());
+    else rngeng.seed(seed);
+    for (int i = 0; i < n; ++i) {
+        const DMSample s = dm.rand(rngeng);
+        t[i] = s.t();
+        b[i] = s.upper_bound() ? NPY_TRUE : NPY_FALSE;
+    }
+}
+
+}  // namespace
+
+
+/* fpt(mu, bound, dt, tmax, mnorm=False) */
 static PyObject* ddmmod_fpt(PyObject* /* self */, PyObject* args, PyObject* keywds)
 {
-    /* process arguments */
-    PyArrayObject *py_mu, *py_bound;
-    double dt, t_max;
-    PyObject* mnorm_obj = NULL;
     static const char* kwlist[] = {"mu", "bound", "dt", "tmax", "mnorm", NULL};
-    if (!PyArg_ParseTupleAndKeywords(args, keywds, "O!O!dd|O", KWLIST(kwlist), 
-                                     &PyArray_Type, &py_mu, &PyArray_Type, &py_bound,
-                                     &dt, &t_max, &mnorm_obj))
+    PyObject *mu_obj, *bound_obj;
+    double dt, t_max;
+    int mnorm = 0, n_max = 0;
+    if (!PyArg_ParseTupleAndKeywords(args, keywds, "OOdd|p", KWLIST(kwlist),
+                                     &mu_obj, &bound_obj, &dt, &t_max, &mnorm))
         return NULL;
-    if (!(is1DDoubleArray(py_mu) && is1DDoubleArray(py_bound)))
+    InputArray mu, bound;
+    if (!mu.convert(mu_obj, "mu") || !bound.convert(bound_obj, "bound") ||
+        !check_dt_tmax(dt, t_max, n_max) || !check_bound(bound[0]))
         return NULL;
-    if (dt <= 0.0) {
-        PyErr_SetString(PyExc_ValueError, "dt needs to be larger than 0");
-        return NULL;
-    }
-    if (t_max <= 0.0) {
-        PyErr_SetString(PyExc_ValueError, "tmax needs to be larger than 0");
-        return NULL;
-    }
-    bool mnorm_bool = (mnorm_obj != NULL && PyObject_IsTrue(mnorm_obj) == 1);
-    ExtArray mu(ExtArray::shared_noowner((double*) PyArray_DATA(py_mu)),
-                PyArray_DIM(py_mu, 0));
-    ExtArray bound(ExtArray::shared_noowner((double*) PyArray_DATA(py_bound)),
-                   PyArray_DIM(py_bound, 0));
 
-    /* get output length and reserve space */
-    int n_max = (int) ceil(t_max / dt);
-    npy_intp out_size[1] = { n_max };
-    //out_size[0] = n_max;
-    PyObject* py_g1 = PyArray_SimpleNew(1, out_size, NPY_DOUBLE);
-    if (py_g1 == NULL) return NULL;
-    PyObject* py_g2 = PyArray_SimpleNew(1, out_size, NPY_DOUBLE);
-    if (py_g2 == NULL) {
-        Py_DECREF(py_g1);
+    OutputArrays g(n_max, NPY_DOUBLE, NPY_DOUBLE);
+    if (!g) return NULL;
+    if (!run_without_gil([&] {
+            std::unique_ptr<DMBase> dm(DMBase::create(mu.ext(), bound.ext(), dt));
+            compute_pdf(*dm, n_max, mnorm, g.data1(), g.data2());
+        }))
         return NULL;
-    }
-    ExtArray g1(ExtArray::shared_noowner(
-        (double*) PyArray_DATA((PyArrayObject*) py_g1)), n_max);
-    ExtArray g2(ExtArray::shared_noowner(
-        (double*) PyArray_DATA((PyArrayObject*) py_g2)), n_max);
-
-    /* compute pdf */
-    DMBase* dm = DMBase::create(mu, bound, dt);
-    dm->pdfseq(n_max, g1, g2);
-    if (mnorm_bool) dm->mnorm(g1, g2);
-    delete dm;
-
-    /* create tuple to return */
-    PyObject* py_tuple = PyTuple_New(2);
-    if (py_tuple == NULL) goto memory_fail;
-    PyTuple_SET_ITEM(py_tuple, 0, py_g1);
-    PyTuple_SET_ITEM(py_tuple, 1, py_g2);
-    return py_tuple;
-
-memory_fail:
-    Py_DECREF(py_g1);
-    Py_DECREF(py_g2);
-    PyErr_SetString(PyExc_MemoryError, "out of memory");
-    return NULL;
+    return g.tuple();
 }
 
 
-/* method fpt_w(a, k, bound, dt, tmax, ...) */
+/* fpt_w(a, k, bound, dt, tmax, mnorm=False) */
 static PyObject* ddmmod_fpt_w(PyObject* /* self */, PyObject* args, PyObject* keywds)
 {
-    /* process arguments */
     static const char* kwlist[] = {"a", "k", "bound", "dt", "tmax", "mnorm", NULL};
-    PyArrayObject *py_a, *py_bound;
+    PyObject *a_obj, *bound_obj;
     double k, dt, t_max;
-    PyObject* mnorm_obj = NULL;
-    if (!PyArg_ParseTupleAndKeywords(args, keywds, "O!dO!dd|O", KWLIST(kwlist), 
-                                     &PyArray_Type, &py_a, &k, &PyArray_Type, &py_bound,
-                                     &dt, &t_max, &mnorm_obj))
+    int mnorm = 0, n_max = 0;
+    if (!PyArg_ParseTupleAndKeywords(args, keywds, "OdOdd|p", KWLIST(kwlist),
+                                     &a_obj, &k, &bound_obj, &dt, &t_max, &mnorm))
         return NULL;
-    if (!(is1DDoubleArray(py_a) && is1DDoubleArray(py_bound)))
+    InputArray a, bound;
+    if (!a.convert(a_obj, "a") || !bound.convert(bound_obj, "bound") ||
+        !check_dt_tmax(dt, t_max, n_max) || !check_bound(bound[0]))
         return NULL;
-    if (dt <= 0.0) {
-        PyErr_SetString(PyExc_ValueError, "dt needs to be larger than 0");
-        return NULL;
-    }
-    if (t_max <= 0.0) {
-        PyErr_SetString(PyExc_ValueError, "tmax needs to be larger than 0");
-        return NULL;
-    }
-    bool mnorm_bool = (mnorm_obj != NULL && PyObject_IsTrue(mnorm_obj) == 1);
-    ExtArray a(ExtArray::shared_noowner((double*) PyArray_DATA(py_a)),
-                PyArray_DIM(py_a, 0));
-    ExtArray bound(ExtArray::shared_noowner((double*) PyArray_DATA(py_bound)),
-                   PyArray_DIM(py_bound, 0));
 
-    /* get output length and reserve space */
-    int n_max = (int) ceil(t_max / dt);
-    npy_intp out_size[1] = { n_max };
-    PyObject* py_g1 = PyArray_SimpleNew(1, out_size, NPY_DOUBLE);
-    if (py_g1 == NULL) return NULL;
-    PyObject* py_g2 = PyArray_SimpleNew(1, out_size, NPY_DOUBLE);
-    if (py_g2 == NULL) {
-        Py_DECREF(py_g1);
+    OutputArrays g(n_max, NPY_DOUBLE, NPY_DOUBLE);
+    if (!g) return NULL;
+    if (!run_without_gil([&] {
+            std::unique_ptr<DMBase> dm(DMBase::createw(a.ext(), bound.ext(), k, dt));
+            compute_pdf(*dm, n_max, mnorm, g.data1(), g.data2());
+        }))
         return NULL;
-    }
-    ExtArray g1(ExtArray::shared_noowner(
-        (double*) PyArray_DATA((PyArrayObject*) py_g1)), n_max);
-    ExtArray g2(ExtArray::shared_noowner(
-        (double*) PyArray_DATA((PyArrayObject*) py_g2)), n_max);
-
-    /* compute fpt */
-    DMBase* dm = DMBase::createw(a, bound, k, dt);
-    dm->pdfseq(n_max, g1, g2);
-    if (mnorm_bool) dm->mnorm(g1, g2);
-    delete dm;
-
-    /* create tuple to return */
-    PyObject* py_tuple = PyTuple_New(2);
-    if (py_tuple == NULL) goto memory_fail;
-    PyTuple_SET_ITEM(py_tuple, 0, py_g1);
-    PyTuple_SET_ITEM(py_tuple, 1, py_g2);
-    return py_tuple;
-
-memory_fail:
-    Py_DECREF(py_g1);
-    Py_DECREF(py_g2);
-    PyErr_SetString(PyExc_MemoryError, "out of memory");
-    return NULL;
+    return g.tuple();
 }
 
 
-/* method fpt_full(mu, sig2, b_lo, b_up, b_lo_deriv, b_up_deriv, dt, tmax,
- *                 [inv_leak, mnorm]) */
+/* fpt_full(mu, sig2, b_lo, b_up, b_lo_deriv, b_up_deriv, dt, tmax,
+ *          inv_leak=0.0, mnorm=False) */
 static PyObject* ddmmod_fpt_full(PyObject* /* self */, PyObject* args, PyObject* keywds)
 {
-    /* process arguments */
     static const char* kwlist[] = {"mu", "sig2", "b_lo", "b_up", "b_lo_deriv",
-                             "b_up_deriv", "dt", "tmax", "inv_leak", "mnorm", NULL};
-    PyArrayObject *py_mu, *py_sig2, *py_b_lo, *py_b_up, *py_b_lo_deriv, *py_b_up_deriv;
+                                   "b_up_deriv", "dt", "tmax", "inv_leak", "mnorm", NULL};
+    PyObject *mu_obj, *sig2_obj, *b_lo_obj, *b_up_obj, *b_lo_deriv_obj, *b_up_deriv_obj;
     double dt, t_max, inv_leak = 0.0;
-    PyObject* mnorm_obj = NULL;
-    if (!PyArg_ParseTupleAndKeywords(args, keywds, "O!O!O!O!O!O!dd|dO", KWLIST(kwlist), 
-                                     &PyArray_Type, &py_mu,
-                                     &PyArray_Type, &py_sig2,
-                                     &PyArray_Type, &py_b_lo,
-                                     &PyArray_Type, &py_b_up,
-                                     &PyArray_Type, &py_b_lo_deriv,
-                                     &PyArray_Type, &py_b_up_deriv,
-                                     &dt, &t_max, &inv_leak, &mnorm_obj))
+    int mnorm = 0, n_max = 0;
+    if (!PyArg_ParseTupleAndKeywords(args, keywds, "OOOOOOdd|dp", KWLIST(kwlist),
+                                     &mu_obj, &sig2_obj, &b_lo_obj, &b_up_obj,
+                                     &b_lo_deriv_obj, &b_up_deriv_obj,
+                                     &dt, &t_max, &inv_leak, &mnorm))
         return NULL;
-    if (!(is1DDoubleArray(py_mu) && is1DDoubleArray(py_sig2) &&
-          is1DDoubleArray(py_b_lo) && is1DDoubleArray(py_b_up) &&
-          is1DDoubleArray(py_b_lo_deriv) && is1DDoubleArray(py_b_up_deriv)))
+    InputArray mu, sig2, b_lo, b_up, b_lo_deriv, b_up_deriv;
+    if (!mu.convert(mu_obj, "mu") || !sig2.convert(sig2_obj, "sig2") ||
+        !b_lo.convert(b_lo_obj, "b_lo") || !b_up.convert(b_up_obj, "b_up") ||
+        !b_lo_deriv.convert(b_lo_deriv_obj, "b_lo_deriv") ||
+        !b_up_deriv.convert(b_up_deriv_obj, "b_up_deriv") ||
+        !check_dt_tmax(dt, t_max, n_max) ||
+        !check_bounds(b_lo[0], "b_lo", b_up[0], "b_up"))
         return NULL;
-    if (dt <= 0.0) {
-        PyErr_SetString(PyExc_ValueError, "dt needs to be larger than 0");
-        return NULL;
-    }
-    if (t_max <= 0.0) {
-        PyErr_SetString(PyExc_ValueError, "tmax needs to be larger than 0");
-        return NULL;
-    }
-    if (inv_leak < 0.0) {
+    for (int i = 0; i < sig2.size(); ++i)
+        if (!(sig2[i] > 0.0)) {
+            PyErr_SetString(PyExc_ValueError, "sig2 needs to be positive");
+            return NULL;
+        }
+    if (!(inv_leak >= 0.0)) {
         PyErr_SetString(PyExc_ValueError, "inv_leak needs to be non-negative");
         return NULL;
     }
-    bool mnorm_bool = (mnorm_obj != NULL && PyObject_IsTrue(mnorm_obj) == 1);
-    ExtArray mu(ExtArray::shared_noowner((double*) PyArray_DATA(py_mu)),
-                PyArray_DIM(py_mu, 0));
-    ExtArray sig2(ExtArray::shared_noowner((double*) PyArray_DATA(py_sig2)),
-                  PyArray_DIM(py_sig2, 0));
-    ExtArray b_lo(ExtArray::shared_noowner((double*) PyArray_DATA(py_b_lo)),
-                  PyArray_DIM(py_b_lo, 0));
-    ExtArray b_up(ExtArray::shared_noowner((double*) PyArray_DATA(py_b_up)),
-                  PyArray_DIM(py_b_up, 0));
-    ExtArray b_lo_deriv(ExtArray::shared_noowner((double*) PyArray_DATA(py_b_lo_deriv)),
-                        PyArray_DIM(py_b_lo_deriv, 0));
-    ExtArray b_up_deriv(ExtArray::shared_noowner((double*) PyArray_DATA(py_b_up_deriv)),
-                        PyArray_DIM(py_b_up_deriv, 0));
 
-    /* get output length and reserve space */
-    int n_max = (int) ceil(t_max / dt);
-    npy_intp out_size[1] = { n_max };
-    PyObject* py_g1 = PyArray_SimpleNew(1, out_size, NPY_DOUBLE);
-    if (py_g1 == NULL) return NULL;
-    PyObject* py_g2 = PyArray_SimpleNew(1, out_size, NPY_DOUBLE);
-    if (py_g2 == NULL) {
-        Py_DECREF(py_g1);
+    OutputArrays g(n_max, NPY_DOUBLE, NPY_DOUBLE);
+    if (!g) return NULL;
+    if (!run_without_gil([&] {
+            std::unique_ptr<DMBase> dm(inv_leak > 0.0 ?
+                DMBase::create(mu.ext(), sig2.ext(), b_lo.ext(), b_up.ext(),
+                               b_lo_deriv.ext(), b_up_deriv.ext(), dt, inv_leak) :
+                DMBase::create(mu.ext(), sig2.ext(), b_lo.ext(), b_up.ext(),
+                               b_lo_deriv.ext(), b_up_deriv.ext(), dt));
+            compute_pdf(*dm, n_max, mnorm, g.data1(), g.data2());
+        }))
         return NULL;
-    }
-    ExtArray g1(ExtArray::shared_noowner(
-        (double*) PyArray_DATA((PyArrayObject*) py_g1)), n_max);
-    ExtArray g2(ExtArray::shared_noowner(
-        (double*) PyArray_DATA((PyArrayObject*) py_g2)), n_max);
-
-
-    /* compute fpt */
-    DMBase* dm = nullptr;
-    if (inv_leak > 0.0)
-        dm = DMBase::create(mu, sig2, b_lo, b_up, b_lo_deriv, b_up_deriv,
-                            dt, inv_leak);
-    else
-        dm = DMBase::create(mu, sig2, b_lo, b_up, b_lo_deriv, b_up_deriv, dt);
-    dm->pdfseq(n_max, g1, g2);
-    if (mnorm_bool) dm->mnorm(g1, g2);
-    delete dm;
-
-    /* create tuple to return */
-    PyObject* py_tuple = PyTuple_New(2);
-    if (py_tuple == NULL) goto memory_fail;
-    PyTuple_SET_ITEM(py_tuple, 0, py_g1);
-    PyTuple_SET_ITEM(py_tuple, 1, py_g2);
-    return py_tuple;
-
-memory_fail:
-    Py_DECREF(py_g1);
-    Py_DECREF(py_g2);
-    PyErr_SetString(PyExc_MemoryError, "out of memory");
-    return NULL;
+    return g.tuple();
 }
 
 
-/* method (t, b) = rand_sym(mu, bound, dt, n[, seed]) */
-static PyObject* ddmmod_rand_sym(PyObject* /* self */, PyObject* args)
+/* rand_sym(mu, bound, dt, n, seed=0) */
+static PyObject* ddmmod_rand_sym(PyObject* /* self */, PyObject* args, PyObject* keywds)
 {
-    /* process arguments */
-    PyArrayObject *py_mu, *py_bound;
+    static const char* kwlist[] = {"mu", "bound", "dt", "n", "seed", NULL};
+    PyObject *mu_obj, *bound_obj;
     double dt;
-    int n, rngseed = 0;
-    if (!PyArg_ParseTuple(args, "O!O!di|i", &PyArray_Type, &py_mu,
-                          &PyArray_Type, &py_bound, &dt, &n, &rngseed))
+    int n, seed = 0;
+    if (!PyArg_ParseTupleAndKeywords(args, keywds, "OOdi|i", KWLIST(kwlist),
+                                     &mu_obj, &bound_obj, &dt, &n, &seed))
         return NULL;
-    if (!(is1DDoubleArray(py_mu) && is1DDoubleArray(py_bound)))
+    InputArray mu, bound;
+    if (!mu.convert(mu_obj, "mu") || !bound.convert(bound_obj, "bound") ||
+        !check_dt(dt) || !check_n(n) || !check_bound(bound[0]))
         return NULL;
-    if (dt <= 0.0) {
-        PyErr_SetString(PyExc_ValueError, "dt needs to be larger than 0");
-        return NULL;
-    }
-    if (n <= 0) {
-        PyErr_SetString(PyExc_ValueError, "n needs to be larger than 0");
-        return NULL;
-    }
-    ExtArray mu(ExtArray::shared_noowner((double*) PyArray_DATA(py_mu)),
-                PyArray_DIM(py_mu, 0));
-    ExtArray bound(ExtArray::shared_noowner((double*) PyArray_DATA(py_bound)),
-                   PyArray_DIM(py_bound, 0));
 
-    /* get output length and reserve space */
-    npy_intp out_size[1] = { n };
-    PyObject* py_t = PyArray_SimpleNew(1, out_size, NPY_DOUBLE);
-    if (py_t == NULL) return NULL;
-    PyObject* py_b = PyArray_SimpleNew(1, out_size, NPY_BOOL);
-    if (py_b == NULL) {
-        Py_DECREF(py_t);
+    OutputArrays out(n, NPY_DOUBLE, NPY_BOOL);
+    if (!out) return NULL;
+    if (!run_without_gil([&] {
+            std::unique_ptr<DMBase> dm(DMBase::create(mu.ext(), bound.ext(), dt));
+            draw_samples(*dm, n, seed, out.data1(), out.data2());
+        }))
         return NULL;
-    }
-    npy_double* t = (npy_double*) PyArray_DATA((PyArrayObject*) py_t);
-    npy_bool* b = (npy_bool*) PyArray_DATA((PyArrayObject*) py_b);
-
-    /* perform sampling */
-    DMBase* dm = DMBase::create(mu, bound, dt);
-    DMBase::rngeng_t rngeng;
-    if (rngseed == 0) rngeng.seed(std::random_device()());
-    else rngeng.seed(rngseed);
-    for (int i = 0; i < n; ++i) {
-        DMSample s = dm->rand(rngeng);
-        t[i] = s.t();
-        b[i] = s.upper_bound() ? NPY_TRUE : NPY_FALSE;
-    }
-    delete dm;
-
-    /* create tuple to return */
-    PyObject* py_tuple = PyTuple_New(2);
-    if (py_tuple == NULL) goto memory_fail;
-    PyTuple_SET_ITEM(py_tuple, 0, py_t);
-    PyTuple_SET_ITEM(py_tuple, 1, py_b);
-    return py_tuple;
-
-memory_fail:
-    Py_DECREF(py_t);
-    Py_DECREF(py_b);
-    PyErr_SetString(PyExc_MemoryError, "out of memory");
-    return NULL;
+    return out.tuple();
 }
 
 
-/* method (t, b) = rand_asym(mu, b_lo, b_up, dt, n[, seed]) */
-static PyObject* ddmmod_rand_asym(PyObject* /* self */, PyObject* args)
+/* rand_asym(mu, b_lo, b_up, dt, n, seed=0) */
+static PyObject* ddmmod_rand_asym(PyObject* /* self */, PyObject* args, PyObject* keywds)
 {
-    /* process arguments */
-    PyArrayObject *py_mu, *py_b_lo, *py_b_up;
+    static const char* kwlist[] = {"mu", "b_lo", "b_up", "dt", "n", "seed", NULL};
+    PyObject *mu_obj, *b_lo_obj, *b_up_obj;
     double dt;
-    int n, rngseed = 0;
-    if (!PyArg_ParseTuple(args, "O!O!O!di|i", &PyArray_Type, &py_mu,
-                          &PyArray_Type, &py_b_lo, &PyArray_Type, &py_b_up,
-                          &dt, &n, &rngseed))
+    int n, seed = 0;
+    if (!PyArg_ParseTupleAndKeywords(args, keywds, "OOOdi|i", KWLIST(kwlist),
+                                     &mu_obj, &b_lo_obj, &b_up_obj, &dt, &n, &seed))
         return NULL;
-    if (!(is1DDoubleArray(py_mu) && 
-          is1DDoubleArray(py_b_lo) && is1DDoubleArray(py_b_up)))
+    InputArray mu, b_lo, b_up;
+    if (!mu.convert(mu_obj, "mu") || !b_lo.convert(b_lo_obj, "b_lo") ||
+        !b_up.convert(b_up_obj, "b_up") || !check_dt(dt) || !check_n(n) ||
+        !check_bounds(b_lo[0], "b_lo", b_up[0], "b_up"))
         return NULL;
-    if (dt <= 0.0) {
-        PyErr_SetString(PyExc_ValueError, "dt needs to be larger than 0");
-        return NULL;
-    }
-    if (n <= 0) {
-        PyErr_SetString(PyExc_ValueError, "n needs to be larger than 0");
-        return NULL;
-    }
-    ExtArray mu(ExtArray::shared_noowner((double*) PyArray_DATA(py_mu)),
-                PyArray_DIM(py_mu, 0));
-    ExtArray b_lo(ExtArray::shared_noowner((double*) PyArray_DATA(py_b_lo)),
-                   PyArray_DIM(py_b_lo, 0));
-    ExtArray b_up(ExtArray::shared_noowner((double*) PyArray_DATA(py_b_up)),
-                   PyArray_DIM(py_b_up, 0));
-    if (b_lo[0] >= 0.0) {
-        PyErr_SetString(PyExc_ValueError, "b_lo[0] needs to be negative");
-        return NULL;
-    }
-    if (b_up[0] <= 0.0) {
-        PyErr_SetString(PyExc_ValueError, "b_up[0] needs to be positive");
-        return NULL;
-    }
 
-    /* get output length and reserve space */
-    npy_intp out_size[1] = { n };
-    PyObject* py_t = PyArray_SimpleNew(1, out_size, NPY_DOUBLE);
-    if (py_t == NULL) return NULL;
-    PyObject* py_b = PyArray_SimpleNew(1, out_size, NPY_BOOL);
-    if (py_b == NULL) {
-        Py_DECREF(py_t);
+    OutputArrays out(n, NPY_DOUBLE, NPY_BOOL);
+    if (!out) return NULL;
+    if (!run_without_gil([&] {
+            std::unique_ptr<DMBase> dm(DMBase::create(
+                mu.ext(), ExtArray::const_array(1.0), b_lo.ext(), b_up.ext(),
+                ExtArray::const_array(0.0), ExtArray::const_array(0.0), dt));
+            draw_samples(*dm, n, seed, out.data1(), out.data2());
+        }))
         return NULL;
-    }
-    npy_double* t = (npy_double*) PyArray_DATA((PyArrayObject*) py_t);
-    npy_bool* b = (npy_bool*) PyArray_DATA((PyArrayObject*) py_b);
-
-    /* perform sampling */
-    DMBase* dm = DMBase::create(mu, ExtArray::const_array(1.0), b_lo, b_up,
-                                ExtArray::const_array(0.0), ExtArray::const_array(0.0), dt);
-    DMBase::rngeng_t rngeng;
-    if (rngseed == 0) rngeng.seed(std::random_device()());
-    else rngeng.seed(rngseed);
-    for (int i = 0; i < n; ++i) {
-        DMSample s = dm->rand(rngeng);
-        t[i] = s.t();
-        b[i] = s.upper_bound() ? NPY_TRUE : NPY_FALSE;
-    }
-    delete dm;
-
-    /* create tuple to return */
-    PyObject* py_tuple = PyTuple_New(2);
-    if (py_tuple == NULL) goto memory_fail;
-    PyTuple_SET_ITEM(py_tuple, 0, py_t);
-    PyTuple_SET_ITEM(py_tuple, 1, py_b);
-    return py_tuple;
-
-memory_fail:
-    Py_DECREF(py_t);
-    Py_DECREF(py_b);
-    PyErr_SetString(PyExc_MemoryError, "out of memory");
-    return NULL;
+    return out.tuple();
 }
+
 
 /* methods table, with docstrings that start with signatures for introspection */
 PyDoc_STRVAR(fpt_doc,
@@ -397,11 +400,15 @@ PyDoc_STRVAR(fpt_doc,
 "\n"
 "Computes the first-passage time densities for symmetric bounds.\n"
 "\n"
-"The diffusion model dx = mu(t) dt + dW has bounds at -bound(t) and bound(t).\n"
-"mu and bound are 1D float NumPy arrays in steps of dt, whose last element is\n"
-"repeated if they are shorter than the returned densities. Returns the tuple\n"
-"(g1, g2) of densities at the upper and lower bound, in steps of dt up to\n"
-"time tmax. If mnorm is true, the densities are normalised to integrate to 1.");
+"The diffusion model dx = mu(t) dt + dW starts at x = 0 and has bounds at\n"
+"-bound(t) and bound(t), with bound[0] > 0. mu and bound are scalars or 1D\n"
+"array-likes (e.g., NumPy arrays or lists) in steps of dt, whose last\n"
+"element is repeated if they are shorter than the returned densities.\n"
+"\n"
+"Returns the tuple (g1, g2) of NumPy arrays with the densities at the upper\n"
+"and lower bound at times dt, 2 dt, ..., up to time tmax. If mnorm is true,\n"
+"the densities are normalised to integrate to 1, by adding the missing mass\n"
+"to their last elements, or by scaling them if there is excess mass.");
 
 PyDoc_STRVAR(fpt_w_doc,
 "fpt_w($module, /, a, k, bound, dt, tmax, mnorm=False)\n"
@@ -409,12 +416,15 @@ PyDoc_STRVAR(fpt_w_doc,
 "\n"
 "Computes the first-passage time densities for weighted accumulation.\n"
 "\n"
-"The diffusion model dx = a(t) (k a(t) dt + dW) has bounds at -bound(t) and\n"
-"bound(t). a and bound are 1D float NumPy arrays in steps of dt, whose last\n"
-"element is repeated if they are shorter than the returned densities. Returns\n"
-"the tuple (g1, g2) of densities at the upper and lower bound, in steps of dt\n"
-"up to time tmax. If mnorm is true, the densities are normalised to integrate\n"
-"to 1.");
+"The diffusion model dx = a(t) (k a(t) dt + dW) starts at x = 0 and has\n"
+"bounds at -bound(t) and bound(t), with bound[0] > 0. a and bound are\n"
+"scalars or 1D array-likes (e.g., NumPy arrays or lists) in steps of dt,\n"
+"whose last element is repeated if they are shorter than the returned\n"
+"densities.\n"
+"\n"
+"Returns the tuple (g1, g2) of NumPy arrays with the densities at the upper\n"
+"and lower bound at times dt, 2 dt, ..., up to time tmax. mnorm is as for\n"
+"fpt().");
 
 PyDoc_STRVAR(fpt_full_doc,
 "fpt_full($module, /, mu, sig2, b_lo, b_up, b_lo_deriv, b_up_deriv, dt, tmax,\n"
@@ -423,39 +433,49 @@ PyDoc_STRVAR(fpt_full_doc,
 "\n"
 "Computes the first-passage time densities for the general diffusion model.\n"
 "\n"
-"The diffusion model dx = (mu(t) - inv_leak x) dt + sqrt(sig2(t)) dW has\n"
-"lower bound b_lo(t) and upper bound b_up(t), whose time derivatives are\n"
-"b_lo_deriv(t) and b_up_deriv(t). All of these are 1D float NumPy arrays in\n"
-"steps of dt, whose last element is repeated if they are shorter than the\n"
-"returned densities. Returns the tuple (g1, g2) of densities at the upper and\n"
-"lower bound, in steps of dt up to time tmax. If mnorm is true, the densities\n"
-"are normalised to integrate to 1.");
+"The diffusion model dx = (mu(t) - inv_leak x) dt + sqrt(sig2(t)) dW starts\n"
+"at x = 0 and has lower bound b_lo(t), with b_lo[0] < 0, and upper bound\n"
+"b_up(t), with b_up[0] > 0, whose time derivatives are b_lo_deriv(t) and\n"
+"b_up_deriv(t). The variance sig2(t) needs to be positive. All of these are\n"
+"scalars or 1D array-likes (e.g., NumPy arrays or lists) in steps of dt,\n"
+"whose last element is repeated if they are shorter than the returned\n"
+"densities.\n"
+"\n"
+"Returns the tuple (g1, g2) of NumPy arrays with the densities at the upper\n"
+"and lower bound at times dt, 2 dt, ..., up to time tmax. mnorm is as for\n"
+"fpt().");
 
 PyDoc_STRVAR(rand_sym_doc,
-"rand_sym($module, mu, bound, dt, n, seed=0, /)\n"
+"rand_sym($module, /, mu, bound, dt, n, seed=0)\n"
 "--\n"
 "\n"
 "Draws first-passage time and bound samples for symmetric bounds.\n"
 "\n"
-"The diffusion model dx = mu(t) dt + dW has bounds at -bound(t) and bound(t).\n"
-"mu and bound are 1D float NumPy arrays in steps of dt, whose last element is\n"
-"repeated beyond their size. If both have a single element, fast exact\n"
-"sampling is used; otherwise, trajectories are simulated in steps of dt.\n"
-"Returns the tuple (t, b) of n first-passage times and booleans that are\n"
-"true if the upper bound was hit. If seed is 0, the random number generator\n"
-"is seeded from the system's random source.");
+"The diffusion model dx = mu(t) dt + dW starts at x = 0 and has bounds at\n"
+"-bound(t) and bound(t), with bound[0] > 0. mu and bound are scalars or 1D\n"
+"array-likes (e.g., NumPy arrays or lists) in steps of dt, whose last\n"
+"element is repeated beyond their size. If both have a single element, fast\n"
+"exact sampling is used; otherwise, trajectories are simulated in steps of\n"
+"dt.\n"
+"\n"
+"Returns the tuple (t, b) of NumPy arrays with n first-passage times, and\n"
+"booleans that are true if the upper bound was hit. If seed is 0, the random\n"
+"number generator is seeded from the system's random source.");
 
 PyDoc_STRVAR(rand_asym_doc,
-"rand_asym($module, mu, b_lo, b_up, dt, n, seed=0, /)\n"
+"rand_asym($module, /, mu, b_lo, b_up, dt, n, seed=0)\n"
 "--\n"
 "\n"
 "Draws first-passage time and bound samples for asymmetric bounds.\n"
 "\n"
-"The diffusion model dx = mu(t) dt + dW has lower bound b_lo(t) < 0 and upper\n"
-"bound b_up(t) > 0. mu, b_lo and b_up are 1D float NumPy arrays in steps of\n"
-"dt, whose last element is repeated beyond their size. If all have a single\n"
-"element, fast exact sampling is used; otherwise, trajectories are simulated\n"
-"in steps of dt. Returns the tuple (t, b) of n first-passage times and\n"
+"The diffusion model dx = mu(t) dt + dW starts at x = 0 and has lower bound\n"
+"b_lo(t), with b_lo[0] < 0, and upper bound b_up(t), with b_up[0] > 0. mu,\n"
+"b_lo and b_up are scalars or 1D array-likes (e.g., NumPy arrays or lists) in\n"
+"steps of dt, whose last element is repeated beyond their size. If all have a\n"
+"single element, fast exact sampling is used; otherwise, trajectories are\n"
+"simulated in steps of dt.\n"
+"\n"
+"Returns the tuple (t, b) of NumPy arrays with n first-passage times, and\n"
 "booleans that are true if the upper bound was hit. If seed is 0, the random\n"
 "number generator is seeded from the system's random source.");
 
@@ -466,8 +486,10 @@ static PyMethodDef DDMMethods[] = {
      fpt_w_doc},
     {"fpt_full", (PyCFunction)(void(*)(void)) ddmmod_fpt_full, METH_VARARGS | METH_KEYWORDS,
      fpt_full_doc},
-    {"rand_sym", (PyCFunction) ddmmod_rand_sym, METH_VARARGS, rand_sym_doc},
-    {"rand_asym", (PyCFunction) ddmmod_rand_asym, METH_VARARGS, rand_asym_doc},
+    {"rand_sym", (PyCFunction)(void(*)(void)) ddmmod_rand_sym, METH_VARARGS | METH_KEYWORDS,
+     rand_sym_doc},
+    {"rand_asym", (PyCFunction)(void(*)(void)) ddmmod_rand_asym, METH_VARARGS | METH_KEYWORDS,
+     rand_asym_doc},
     {NULL, NULL, 0, NULL}
 };
 

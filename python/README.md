@@ -32,59 +32,47 @@ pytest
 Usage
 -----
 
-The module provides the following functions, which are also documented in their docstrings (e.g., `help(ddm.fpt)`):
+The module provides the following functions, which are also documented in their docstrings (e.g., `help(ddm.fpt)`). All arguments can be given by position or by keyword.
+
+Time-varying parameters, such as drifts and bounds, are given in steps of `dt`, starting at time 0. They can be scalars or 1D array-likes, such as NumPy arrays, lists, or tuples, of any numeric type. If they are shorter than required, their last element is repeated. Thus, a scalar or single-element array specifies a constant parameter. Parameters must not be empty or contain NaN.
 
 ```Python
- (g1, g2) = fpt(mu, bound, dt, tmax[, mnorm])
- ```
- 
- computes the first-passage time distribution of a diffusion model given drift `mu` and bounds at `-bound` and `bound`. `dt` is the time steps in which this distribution is computed, until time `tmax`.
- 
- `mu` and `bound` need to be NumPy arrays of type Float. If they are shorter than the returned distribution arrays, then their last element is repeated.
- 
- `dt` and `tmax` are Float-type scalar values.
- 
- If `mnorm` (boolean, default false) is given and `true`, the returned distributions are normalised before being returned.
- 
- ```Python
- (g1, g2) = fpt_w(a, k, bound, dt, tmax[, mnorm])
- ```
-
- computes the first-passage time distribution assuming weighted accumulation with weights given by vector `a`. `k` is a scalar that determines the proportionality constant.
- 
- `a` and `bound` need to be NumPy arrays of type Float. If they are shorter than the returned distribution arrays, then their last element is repeated.
- 
- `k`, `dt`, and `tmax` are Float-type scalar values.
- 
- `mnorm` has the same effect as for the function `fpt(.)`.
- 
- ```Python
- (g1, g2) = fpt_full(mu, sig2, b_lo, b_up, b_lo_deriv, b_up_deriv, dt, tmax,
-                     [inv_leak, mnorm])
+(g1, g2) = ddm.fpt(mu, bound, dt, tmax, mnorm=False)
 ```
- 
- computed the first-passage time distribution for drift vector `mu`, variance vector `sig2`, lower and upper bound vectors `b_lo` and `b_up`, their time derivatives in vectors `b_lo_deriv` and `b_up_deriv`, in steps of `dt` until time `tmax`. If given, the inverse integrator time-constant is `inv_leak`.
- 
- All vectors are NumPy arrays of type Float, which will be extended, if necessary. All scalars are of type Float.
- 
- `mnorm` has the same effect as for the function `fpt(.)`.
 
- ```Python
- (t, b) = rand_sym(mu, bound, dt, n[, seed])
- ```
+computes the first-passage time densities of a diffusion model with drift `mu` and bounds at `-bound` and `bound`, with `bound[0] > 0`. The densities are computed in steps of `dt` until time `tmax`, and returned as NumPy arrays `g1` and `g2` for the upper and lower bound, respectively, for times `dt, 2 dt, ...`.
 
-draws n first-passage time and bound samples from a diffusion model with drift `mu` and bounds at `-bound` and `bound`. `dt` is the time steps in which the diffusion model is simulated (if the Euler–Maruyama method) is used, and in which `mu` and `bound` are specificed.
-
-`mu` and `bound` need to be NumPy arrays of type Float. If they are shorter than the returned distribution arrays, then their last element is repeated. If they are both of size 1, fast sampling without explicitly drawing whole trajectories is performed.
-
-`dt` is a Float-type scalar value, and `n` needs to be an integer.
-
-The optional `seed` (defaults to 0) needs to be an integer and sets the random number generator seed. If not given or 0, the system random number source is used to initialise the random number generator.
-
-The returned `t` and `b` are NumPy arrays of size `n` and of type Float and Boolean, respectively. `t` contains the sampled first-passage times, and `b` is `true` if the upper bound was reached.
+If `mnorm` is true, the returned densities are normalised to integrate to 1. Missing mass, e.g., for first-passage times beyond `tmax`, is added to their last elements, and excess mass is removed by scaling them, such that the ratio between the probabilities of hitting either bound remains unchanged.
 
 ```Python
-(t, b) = rand_asym(mu, b_lo, b_up, dt, n[, seed])
+(g1, g2) = ddm.fpt_w(a, k, bound, dt, tmax, mnorm=False)
 ```
 
-performs the same sampling as `rand_sym(.)`, only for asymmetric bounds at `b_lo` and `b_up`. These vectors need to be NumPy arrays of type Float. If 'mu', 'b_lo' and 'b_up' are all of size 1, fast sampling without explicitly drawing whole trajectories is performed.
+computes the first-passage time densities assuming weighted accumulation, `dx = a(t) (k a(t) dt + dW)`, with weights `a`. The scalar `k` determines the proportionality constant. `bound`, `dt`, `tmax` and `mnorm` are as for `fpt()`.
+
+```Python
+(g1, g2) = ddm.fpt_full(mu, sig2, b_lo, b_up, b_lo_deriv, b_up_deriv, dt, tmax,
+                        inv_leak=0.0, mnorm=False)
+```
+
+computes the first-passage time densities for drift `mu`, diffusion variance `sig2` (positive), lower and upper bounds `b_lo` and `b_up` (with `b_lo[0] < 0 < b_up[0]`), and their time derivatives `b_lo_deriv` and `b_up_deriv`. If given and positive, `inv_leak` is the inverse time constant of leaky integration, `dx = (mu(t) - inv_leak x) dt + sqrt(sig2(t)) dW`. `dt`, `tmax` and `mnorm` are as for `fpt()`.
+
+```Python
+(t, b) = ddm.rand_sym(mu, bound, dt, n, seed=0)
+```
+
+draws `n` first-passage time and bound samples from a diffusion model with drift `mu` and bounds at `-bound` and `bound`, with `bound[0] > 0`. If `mu` and `bound` are constant (i.e., scalars or of size 1), fast exact sampling is used. Otherwise, trajectories are simulated by the Euler–Maruyama method in steps of `dt`.
+
+The integer `seed` sets the random number generator seed. If it is 0, the random number generator is seeded from the system's random source.
+
+The returned `t` and `b` are NumPy arrays of size `n` and of type float and bool, respectively. `t` contains the sampled first-passage times, and `b` is true if the upper bound was reached.
+
+```Python
+(t, b) = ddm.rand_asym(mu, b_lo, b_up, dt, n, seed=0)
+```
+
+performs the same sampling as `rand_sym()`, only for asymmetric bounds `b_lo` and `b_up`, with `b_lo[0] < 0 < b_up[0]`. If `mu`, `b_lo` and `b_up` are all constant, fast exact sampling is used.
+
+### Errors and threads
+
+Invalid arguments raise a `TypeError` or `ValueError`. All functions release the global interpreter lock (GIL) while computing, such that they can be called concurrently from multiple threads.

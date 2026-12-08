@@ -11,6 +11,7 @@ import importlib.metadata
 import inspect
 import sys
 import sysconfig
+import threading
 from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
@@ -178,28 +179,67 @@ def test_fpt_varying_bound_vs_fpt_full(mu):
     assert pdf_stats(g1, g2, dt)[0] == pytest.approx(1, abs=dt)
 
 
-@pytest.mark.parametrize("dt, tmax", [(0.0, 1.0), (-0.1, 1.0), (0.1, 0.0), (0.1, -1.0)])
+@pytest.mark.parametrize("dt, tmax", [(0.0, 1.0), (-0.1, 1.0), (np.nan, 1.0),
+                                      (0.1, 0.0), (0.1, -1.0), (0.1, np.nan),
+                                      (0.1, np.inf), (1e-9, 10.0)])
 def test_fpt_invalid_dt_tmax(dt, tmax):
     with pytest.raises(ValueError):
         ddm.fpt(arr(0.5), arr(1.0), dt, tmax)
 
 
-@pytest.mark.parametrize("x", [np.ones((2, 2)), np.array([])])
-def test_fpt_invalid_array_shape(x):
-    with pytest.raises(ValueError):
+@pytest.mark.parametrize("x, msg", [(np.ones((2, 2)), "scalar or 1D"),
+                                    (np.array([]), "empty"), ([], "empty")])
+def test_fpt_invalid_array_shape(x, msg):
+    with pytest.raises(ValueError, match="mu.*" + msg):
         ddm.fpt(x, arr(1.0), 0.01, 1.0)
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="bound.*" + msg):
         ddm.fpt(arr(0.5), x, 0.01, 1.0)
 
 
-def test_fpt_rejects_non_float_arrays():
-    with pytest.raises(ValueError):
-        ddm.fpt(np.array([1]), arr(1.0), 0.01, 1.0)
-    with pytest.raises(TypeError):
-        ddm.fpt([0.5], arr(1.0), 0.01, 1.0)
+@pytest.mark.parametrize("x", [np.array([1j]), ["a"], np.array([np.datetime64(1, "s")])])
+def test_fpt_invalid_array_type(x):
+    with pytest.raises((TypeError, ValueError)):
+        ddm.fpt(x, arr(1.0), 0.01, 1.0)
 
 
-@pytest.mark.xfail(strict=True, reason="non-contiguous arrays are read incorrectly")
+@pytest.mark.parametrize("x", [np.nan, [0.5, np.nan], [None]])
+def test_fpt_nan(x):
+    with pytest.raises(ValueError, match="mu must not contain NaN"):
+        ddm.fpt(x, arr(1.0), 0.01, 1.0)
+    with pytest.raises(ValueError, match="bound must not contain NaN"):
+        ddm.fpt(arr(0.5), [1.0] + list(np.atleast_1d(x)), 0.01, 1.0)
+
+
+@pytest.mark.parametrize("bound", [0.0, -1.0, [0.0, 1.0], -np.inf])
+def test_fpt_invalid_bound(bound):
+    with pytest.raises(ValueError, match=r"bound\[0\]"):
+        ddm.fpt(arr(0.5), bound, 0.01, 1.0)
+
+
+def test_fpt_mnorm_bool_error():
+    class NoBool:
+        def __bool__(self):
+            raise RuntimeError("no truth value")
+    with pytest.raises(RuntimeError, match="no truth value"):
+        ddm.fpt(arr(0.5), arr(1.0), 0.01, 1.0, NoBool())
+
+
+@pytest.mark.parametrize("mu, bound", [
+    (0.5, 1.5),                       # Python scalars
+    ([0.5], [1.5]),                   # lists
+    (np.float32(0.5), [1.5]),         # NumPy scalar, other float type
+    (np.array([1, 1]), np.array([2])),                      # integer arrays
+    (np.array([0.5, 0.7], dtype=">f8"), [1.5, 1.4, 1.3]),   # non-native byte order
+    ((0.5, 0.7), np.array([1.5, 1.4, 1.3], dtype=np.float32)),
+])
+def test_fpt_array_likes(mu, bound):
+    g = ddm.fpt(mu, bound, 0.01, 1.0)
+    h = ddm.fpt(np.atleast_1d(np.asarray(mu, dtype=float)),
+                np.atleast_1d(np.asarray(bound, dtype=float)), 0.01, 1.0)
+    np.testing.assert_array_equal(g[0], h[0])
+    np.testing.assert_array_equal(g[1], h[1])
+
+
 def test_fpt_strided_arrays():
     dt = 0.01
     bound = 0.6 + 0.7 * np.exp(-np.arange(100) * dt)
@@ -246,6 +286,16 @@ def test_fpt_w_errors():
         ddm.fpt_w(np.ones((2, 2)), 0.5, arr(1.0), 0.1, 1.0)
     with pytest.raises(TypeError):
         ddm.fpt_w(arr(1.0), "k", arr(1.0), 0.1, 1.0)
+    with pytest.raises(ValueError, match=r"bound\[0\]"):
+        ddm.fpt_w(arr(1.0), 0.5, arr(0.0), 0.1, 1.0)
+    with pytest.raises(ValueError, match="a must not be empty"):
+        ddm.fpt_w([], 0.5, arr(1.0), 0.1, 1.0)
+
+
+def test_fpt_w_array_likes():
+    g = ddm.fpt_w([1.0, 0.8], 0.5, 1.2, 0.01, 1.0)
+    h = ddm.fpt_w(arr(1.0, 0.8), 0.5, arr(1.2), 0.01, 1.0)
+    np.testing.assert_array_equal(g, h)
 
 
 # ---------------------------------------------------------------------------
@@ -318,6 +368,33 @@ def test_fpt_full_errors():
         ddm.fpt_full(*args[:5], 0.1, 1.0)
 
 
+@pytest.mark.parametrize("b_lo, b_up, msg", [(0.0, 1.0, "b_lo"), (0.5, 1.0, "b_lo"),
+                                             (-1.0, 0.0, "b_up"), (-1.0, -0.5, "b_up")])
+def test_fpt_full_invalid_bounds(b_lo, b_up, msg):
+    with pytest.raises(ValueError, match=msg + r"\[0\]"):
+        ddm.fpt_full(*full_args(0.8, 1.0, b_lo, b_up), 0.01, 1.0)
+
+
+@pytest.mark.parametrize("sig2", [0.0, -1.0, [1.0, 0.0], [1.0, -np.inf]])
+def test_fpt_full_invalid_sig2(sig2):
+    mu, _, b_lo, b_up, d_lo, d_up = full_args()
+    with pytest.raises(ValueError, match="sig2"):
+        ddm.fpt_full(mu, sig2, b_lo, b_up, d_lo, d_up, 0.01, 1.0)
+
+
+@pytest.mark.parametrize("inv_leak", [-0.5, np.nan])
+def test_fpt_full_invalid_leak(inv_leak):
+    with pytest.raises(ValueError, match="inv_leak"):
+        ddm.fpt_full(*full_args(), 0.01, 1.0, inv_leak)
+
+
+def test_fpt_full_array_likes():
+    g = ddm.fpt_full(0.8, 1, -1.1, [1.1, 1.0], 0, [-10.0, -5.0, 0.0], 0.01, 1.0)
+    h = ddm.fpt_full(arr(0.8), arr(1.0), arr(-1.1), arr(1.1, 1.0), arr(0.0),
+                     arr(-10.0, -5.0, 0.0), 0.01, 1.0)
+    np.testing.assert_array_equal(g, h)
+
+
 # ---------------------------------------------------------------------------
 # rand_sym / rand_asym
 # ---------------------------------------------------------------------------
@@ -361,6 +438,19 @@ def test_rand_sym_errors():
         ddm.rand_sym(np.ones((2, 2)), arr(1.1), 0.001, 10)
     with pytest.raises(TypeError):
         ddm.rand_sym(arr(0.8), arr(1.1), 0.001, 10.5)
+    with pytest.raises(ValueError, match=r"bound\[0\]"):
+        ddm.rand_sym(arr(0.8), arr(0.0), 0.001, 10)
+
+
+def test_rand_sym_keywords_and_array_likes():
+    t, b = ddm.rand_sym(arr(0.8), arr(1.1), 0.001, 100, 1234)
+    t2, b2 = ddm.rand_sym(mu=0.8, bound=[1.1], dt=0.001, n=100, seed=1234)
+    np.testing.assert_array_equal(t, t2)
+    np.testing.assert_array_equal(b, b2)
+    # negative seeds are valid seeds
+    t3, _ = ddm.rand_sym(0.8, 1.1, 0.001, 100, seed=-5)
+    t4, _ = ddm.rand_sym(0.8, 1.1, 0.001, 100, seed=-5)
+    np.testing.assert_array_equal(t3, t4)
 
 
 def test_rand_asym_output_and_seed():
@@ -402,6 +492,13 @@ def test_rand_asym_errors():
         ddm.rand_asym(arr(0.8), arr(-1.0), arr(1.0), 0.001)
 
 
+def test_rand_asym_keywords_and_array_likes():
+    t, b = ddm.rand_asym(arr(0.8, 0.9), arr(-0.7), arr(1.2), 0.001, 100, 1234)
+    t2, b2 = ddm.rand_asym(mu=[0.8, 0.9], b_lo=-0.7, b_up=(1.2,), dt=0.001, n=100, seed=1234)
+    np.testing.assert_array_equal(t, t2)
+    np.testing.assert_array_equal(b, b2)
+
+
 # ---------------------------------------------------------------------------
 # Threads
 # ---------------------------------------------------------------------------
@@ -424,3 +521,17 @@ def test_concurrent_calls_match_serial_calls():
     for s, c in zip(serial_fpt + serial_rand, concurrent_fpt + concurrent_rand):
         np.testing.assert_array_equal(s[0], c[0])
         np.testing.assert_array_equal(s[1], c[1])
+
+
+def test_gil_released_during_computation():
+    # while a long computation runs in another thread, this thread can run
+    # Python code only if the computation released the GIL
+    dt = 0.0005
+    bound = 1.0 + 0.5 * np.exp(-np.arange(20000) * dt)
+    worker = threading.Thread(target=ddm.fpt, args=(arr(0.1), bound, dt, 10.0))
+    iterations = 0
+    worker.start()
+    while worker.is_alive():
+        iterations += 1
+    worker.join()
+    assert iterations > 1000
