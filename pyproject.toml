@@ -6,7 +6,7 @@ build-backend = "scikit_build_core.build"
 
 [project]
 name = "ddm"
-version = "1.1.0"
+version = "0.4.0"
 description = "First-passage time densities and samples of drift-diffusion models of decision making"
 readme = "python/README.md"
 license = "BSD-3-Clause"
