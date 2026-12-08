@@ -1,24 +1,28 @@
-Building
---------
+Installation
+------------
 
-The Python module can be built by calling
-
-```Shell
-python setup.py build
-```
-
-and installed by
+The Python module `ddm` requires Python 3.9 or later, and NumPy 1.22 or later. It can be built and installed directly from GitHub by
 
 ```Shell
-python setup.py install
+pip install git+https://github.com/jdrugo/dm
 ```
 
-at the command line. The Python module should be compatible with both Python 2 and 3.
+or, from a local copy of the repository, by calling
+
+```Shell
+pip install .
+```
+
+in its root directory. Building requires a C++11 compiler. All other build requirements (NumPy, CMake, and the [scikit-build-core](https://scikit-build-core.readthedocs.io) build backend) are installed automatically. The package is configured in [pyproject.toml](../pyproject.toml), and its build in [CMakeLists.txt](CMakeLists.txt).
+
+The module supports free-threaded Python builds (3.13t and later) without re-enabling the global interpreter lock.
+
+Note that this module is unrelated to [PyDDM](https://github.com/mwshinn/PyDDM), which (in some versions) is also imported as `ddm`.
 
 Usage
 -----
 
-The module provides the following functions:
+The module provides the following functions, which are also documented in their docstrings (e.g., `help(ddm.fpt)`):
 
 ```Python
  (g1, g2) = fpt(mu, bound, dt, tmax[, mnorm])

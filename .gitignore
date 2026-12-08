@@ -16,6 +16,8 @@ src/test_ddm_fpt_lib
 # Python build outputs
 python/build/
 python/dist/
+/build/
+/dist/
 *.egg-info/
 *.pyd
 __pycache__/

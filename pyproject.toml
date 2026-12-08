@@ -1,0 +1,33 @@
+# Python package of the diffusion model library. Its files are in python/.
+
+[build-system]
+requires = ["scikit-build-core>=0.11", "numpy>=2.0"]
+build-backend = "scikit_build_core.build"
+
+[project]
+name = "ddm"
+version = "1.1.0"
+description = "First-passage time densities and samples of drift-diffusion models of decision making"
+readme = "python/README.md"
+license = "BSD-3-Clause"
+license-files = ["LICENSE"]
+authors = [{ name = "Jan Drugowitsch" }]
+requires-python = ">=3.9"
+dependencies = ["numpy>=1.22"]
+classifiers = [
+    "Programming Language :: C++",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: Free Threading :: 2 - Beta",
+    "Topic :: Scientific/Engineering",
+]
+
+[project.urls]
+Homepage = "https://github.com/jdrugo/dm"
+
+[tool.scikit-build]
+minimum-version = "0.11"
+cmake.version = ">=3.18"
+cmake.source-dir = "python"
+# source distribution: only the library sources of src/, no MATLAB interface
+sdist.exclude = ["matlab/", "src/", ".gitignore"]
+sdist.include = ["src/ddm_fpt_lib.h", "src/ddm_fpt_lib.cpp"]
