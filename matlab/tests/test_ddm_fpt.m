@@ -1,0 +1,171 @@
+function tests = test_ddm_fpt
+% tests of ddm_fpt and ddm_fpt_full, run by run_tests
+tests = {@constant_vs_exact, @full_constant_vs_exact, @output_size, ...
+         @row_and_column_vectors, @fpt_is_full_with_symmetric_bounds, ...
+         @time_varying_bound_vs_full, @weighted_constant_is_unweighted, ...
+         @weighted_vs_full, @leak, @mnorm, @mnorm_no_is_default, @errors, ...
+         @full_errors};
+end
+
+
+function constant_vs_exact
+dt = 1e-3;
+[g1, g2] = ddm_fpt(0.8, 1.1, dt, 10);
+[p_up, t_mean, mass] = fpt_stats(g1, g2, dt);
+[p_exact, t_exact] = exact_stats(0.8, -1.1, 1.1);
+assert(abs(mass - 1) < dt, 'mass %g', mass);
+assert(abs(p_up - p_exact) < 1e-6, 'P(upper) %g vs. %g', p_up, p_exact);
+assert(abs(t_mean - t_exact) < dt, '<T> %g vs. %g', t_mean, t_exact);
+end
+
+
+function full_constant_vs_exact
+dt = 1e-3;
+[g1, g2] = ddm_fpt_full(0.8, 1.5, -0.9, 1.3, 0, 0, dt, 10);
+[p_up, t_mean, mass] = fpt_stats(g1, g2, dt);
+[p_exact, t_exact] = exact_stats(0.8, -0.9, 1.3, 1.5);
+assert(abs(mass - 1) < dt, 'mass %g', mass);
+assert(abs(p_up - p_exact) < 1e-6, 'P(upper) %g vs. %g', p_up, p_exact);
+assert(abs(t_mean - t_exact) < dt, '<T> %g vs. %g', t_mean, t_exact);
+end
+
+
+function output_size
+[g1, g2] = ddm_fpt(0.5, 1, 0.01, 2);
+assert(isequal(size(g1), [1 200]) && isequal(size(g2), [1 200]));
+assert(isa(g1, 'double') && isa(g2, 'double'));
+[g1, g2] = ddm_fpt_full(0.5, 1, -1, 1, 0, 0, 0.01, 2);
+assert(isequal(size(g1), [1 200]) && isequal(size(g2), [1 200]));
+end
+
+
+function row_and_column_vectors
+dt = 0.005;
+mu = 0.5 + 0.1 * (0:99);
+bound = 1 + 0.5 * exp(-(0:99) * dt);
+[g1, g2] = ddm_fpt(mu, bound, dt, 1);
+[h1, h2] = ddm_fpt(mu', bound', dt, 1);
+assert(isequal(g1, h1) && isequal(g2, h2));
+end
+
+
+function fpt_is_full_with_symmetric_bounds
+dt = 0.005;
+[g1, g2] = ddm_fpt(0.8, 1.1, dt, 2);
+[h1, h2] = ddm_fpt_full(0.8, 1, -1.1, 1.1, 0, 0, dt, 2);
+assert(max(abs([g1 - h1, g2 - h2])) < 1e-7);
+end
+
+
+function time_varying_bound_vs_full
+dt = 1e-3;
+t = (0:2999) * dt;
+mu = 0.5 + 0.2 * t;
+bound = 1 + 0.5 * exp(-2 * t);
+bound_deriv = -exp(-2 * t);
+[g1, g2] = ddm_fpt(mu, bound, dt, 3);
+[h1, h2] = ddm_fpt_full(mu, 1, -bound, bound, -bound_deriv, bound_deriv, dt, 3);
+[p_g, t_g] = fpt_stats(g1, g2, dt);
+[p_h, t_h] = fpt_stats(h1, h2, dt);
+assert(abs(p_g - p_h) < 1e-3 && abs(t_g - t_h) < 1e-2, ...
+       'P(upper) %g vs. %g, <T> %g vs. %g', p_g, p_h, t_g, t_h);
+end
+
+
+function weighted_constant_is_unweighted
+dt = 0.005;
+% a = 1 results in dx = k dt + dW
+[g1, g2] = ddm_fpt(1, 1.1, dt, 2, 0.7);
+[h1, h2] = ddm_fpt(0.7, 1.1, dt, 2);
+[p_g, t_g] = fpt_stats(g1, g2, dt);
+[p_h, t_h] = fpt_stats(h1, h2, dt);
+assert(abs(p_g - p_h) < 1e-3 && abs(t_g - t_h) < 1e-2, ...
+       'P(upper) %g vs. %g, <T> %g vs. %g', p_g, p_h, t_g, t_h);
+end
+
+
+function weighted_vs_full
+dt = 1e-3;
+t = (1:3000) * dt;
+a = 1 + 0.5 * cos(t * 2 * pi);
+k = 1.5;
+bound = 1 + 0.5 * exp(-2 * t);
+bound_deriv = -exp(-2 * t);
+% dx = a (k a dt + dW) is drift k a^2 and diffusion variance a^2
+[g1, g2] = ddm_fpt(a, bound, dt, 3, k);
+[h1, h2] = ddm_fpt_full(k * a.^2, a.^2, -bound, bound, -bound_deriv, ...
+                        bound_deriv, dt, 3);
+[p_g, t_g] = fpt_stats(g1, g2, dt);
+[p_h, t_h] = fpt_stats(h1, h2, dt);
+assert(abs(p_g - p_h) < 1e-2 && abs(t_g - t_h) < 2e-2, ...
+       'P(upper) %g vs. %g, <T> %g vs. %g', p_g, p_h, t_g, t_h);
+end
+
+
+function leak
+dt = 1e-3;
+[g1, g2] = ddm_fpt_full(0.8, 1, -1, 1, 0, 0, dt, 20, 0.5);
+[h1, h2] = ddm_fpt_full(0.8, 1, -1, 1, 0, 0, dt, 20, 0);
+[~, t_g, mass] = fpt_stats(g1, g2, dt);
+[p_h, t_h] = fpt_stats(h1, h2, dt);
+assert(abs(mass - 1) < 1e-2, 'mass %g', mass);
+% leak slows down accumulation
+assert(t_g > t_h, '<T> %g vs. %g', t_g, t_h);
+% tiny leak is close to no leak
+[g1, g2] = ddm_fpt_full(0.8, 1, -1, 1, 0, 0, dt, 20, 1e-6);
+[p_g, t_g] = fpt_stats(g1, g2, dt);
+assert(abs(p_g - p_h) < 1e-3 && abs(t_g - t_h) < 1e-2, ...
+       'P(upper) %g vs. %g, <T> %g vs. %g', p_g, p_h, t_g, t_h);
+end
+
+
+function mnorm
+dt = 1e-3;
+[g1, g2] = ddm_fpt(0.5, 1.5, dt, 1);
+[h1, h2] = ddm_fpt(0.5, 1.5, dt, 1, 'mnorm', 'yes');
+[~, ~, mass_g] = fpt_stats(g1, g2, dt);
+[~, ~, mass_h] = fpt_stats(h1, h2, dt);
+assert(mass_g < 0.9 && abs(mass_h - 1) < 1e-12, 'masses %g, %g', mass_g, mass_h);
+% mass is added to the last elements, preserving P(upper)
+assert(isequal(g1(1:end-1), h1(1:end-1)) && isequal(g2(1:end-1), h2(1:end-1)));
+assert(abs(sum(g1) / (sum(g1) + sum(g2)) - sum(h1) / (sum(h1) + sum(h2))) < 1e-12);
+[h1, h2] = ddm_fpt_full(0.5, 1, -1.5, 1.5, 0, 0, dt, 1, 'mnorm', 'yes');
+[~, ~, mass_h] = fpt_stats(h1, h2, dt);
+assert(abs(mass_h - 1) < 1e-12, 'mass %g', mass_h);
+[h1, h2] = ddm_fpt(1, 1.5, dt, 1, 0.5, 'mnorm', 'yes');
+[~, ~, mass_h] = fpt_stats(h1, h2, dt);
+assert(abs(mass_h - 1) < 1e-12, 'mass %g', mass_h);
+end
+
+
+function mnorm_no_is_default
+[g1, g2] = ddm_fpt(0.5, 1.5, 0.01, 1);
+[h1, h2] = ddm_fpt(0.5, 1.5, 0.01, 1, 'mnorm', 'no');
+assert(isequal(g1, h1) && isequal(g2, h2));
+end
+
+
+function errors
+expect_error(@() ddm_fpt(0.5, 1, 0.01));
+expect_error(@() ddm_fpt([0.5 1; 1 1], 1, 0.01, 1));
+expect_error(@() ddm_fpt(0.5, 1i, 0.01, 1));
+expect_error(@() ddm_fpt(0.5, 1, [0.01 0.02], 1));
+expect_error(@() ddm_fpt(0.5, 1, 0, 1));
+expect_error(@() ddm_fpt(0.5, 1, -0.01, 1));
+expect_error(@() ddm_fpt(0.5, 1, 0.01, -1));
+expect_error(@() ddm_fpt(0.5, 1, 0.01, 1, 'mnorm'));
+expect_error(@() ddm_fpt(0.5, 1, 0.01, 1, 'mnorm', 'maybe'));
+expect_error(@() ddm_fpt(0.5, 1, 0.01, 1, 'norm', 'yes'));
+expect_error(@() ddm_fpt(0.5, 1, 0.01, 1, 'mnorm', 'yes', 1));
+expect_error(@() ddm_fpt(0.5, 1, 0.01, 1, [1 2]));
+end
+
+
+function full_errors
+expect_error(@() ddm_fpt_full(0.5, 1, -1, 1, 0, 0, 0.01));
+expect_error(@() ddm_fpt_full(0.5, 1, -1, 1, 0, 0, 0, 1));
+expect_error(@() ddm_fpt_full(0.5, 1, -1, 1, 0, 0, 0.01, 1, -0.5));
+expect_error(@() ddm_fpt_full(0.5, 1, -1, 1, 0, 0, 0.01, 1, [1 2]));
+expect_error(@() ddm_fpt_full(0.5, 1, -1, 1, 0, 0, 0.01, 1, 0, 'mnorm'));
+expect_error(@() ddm_fpt_full(0.5, 'a', -1, 1, 0, 0, 0.01, 1));
+end

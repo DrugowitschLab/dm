@@ -1,0 +1,153 @@
+function tests = test_ddm_rand
+% tests of ddm_rand_sym, ddm_rand_asym and ddm_rand_full, run by run_tests
+tests = {@sym_constant_vs_exact, @asym_constant_vs_exact, ...
+         @full_constant_vs_exact, @sym_time_varying_vs_fpt, ...
+         @asym_time_varying_vs_fpt, @full_leak_vs_fpt, @output_size, ...
+         @seed, @errors};
+end
+
+
+function check_samples(t, b, p_up, t_mean, extra_tol)
+% checks samples against P(upper) and mean time within 5 standard errors,
+% plus extra_tol for discretisation errors
+if nargin < 5
+    extra_tol = 0;
+end
+n = numel(t);
+p_tol = 5 * sqrt(p_up * (1 - p_up) / n) + extra_tol;
+t_tol = 5 * std(t) / sqrt(n) + extra_tol;
+assert(abs(mean(b) - p_up) < p_tol, 'P(upper) %g vs. %g', mean(b), p_up);
+assert(abs(mean(t) - t_mean) < t_tol, '<T> %g vs. %g', mean(t), t_mean);
+end
+
+
+function sym_constant_vs_exact
+% includes drift * bound >= 1, which uses a different sampler
+mus = [0.3, 0.8, 1.5, -1.5];
+for i = 1:numel(mus)
+    [t, b] = ddm_rand_sym(mus(i), 1.1, 1e-3, 20000, i);
+    [p_up, t_mean] = exact_stats(mus(i), -1.1, 1.1);
+    check_samples(t, b, p_up, t_mean);
+end
+end
+
+
+function asym_constant_vs_exact
+mus = [0.3, 1.5, -1.5];
+for i = 1:numel(mus)
+    [t, b] = ddm_rand_asym(mus(i), -0.9, 1.3, 1e-3, 20000, i);
+    [p_up, t_mean] = exact_stats(mus(i), -0.9, 1.3);
+    check_samples(t, b, p_up, t_mean);
+end
+end
+
+
+function s = em_shift(dt, sig2)
+% simulated trajectories in steps of dt overshoot the bounds on average by
+% this shift, which is added to the bounds of the reference densities
+s = 0.5826 * sqrt(sig2 * dt);
+end
+
+
+function full_constant_vs_exact
+% for diffusion variance other than 1, trajectories are simulated
+dt = 1e-3;
+s = em_shift(dt, 1.5);
+[t, b] = ddm_rand_full(0.8, 1.5, -0.9, 1.3, dt, 20000, 0, 1);
+[p_up, t_mean] = exact_stats(0.8, -0.9 - s, 1.3 + s, 1.5);
+check_samples(t, b, p_up, t_mean, 2 * dt);
+[t, b] = ddm_rand_full(0.8, 1, -0.9, 1.3, dt, 20000, 0, 1);
+[p_up, t_mean] = exact_stats(0.8, -0.9, 1.3);
+check_samples(t, b, p_up, t_mean);
+end
+
+
+function sym_time_varying_vs_fpt
+% trajectories are simulated in steps of dt
+dt = 1e-3;
+t = (0:2999) * dt;
+mu = 0.5 + 0.2 * t;
+bound = 1 + 0.5 * exp(-2 * t);
+[g1, g2] = ddm_fpt(mu, bound + em_shift(dt, 1), dt, 10);
+[p_up, t_mean] = fpt_stats(g1, g2, dt);
+[t, b] = ddm_rand_sym(mu, bound, dt, 20000, 1);
+check_samples(t, b, p_up, t_mean, 2 * dt);
+end
+
+
+function asym_time_varying_vs_fpt
+dt = 1e-3;
+t = (0:2999) * dt;
+mu = 0.5 + 0.2 * t;
+b_up = 1 + 0.5 * exp(-2 * t);
+b_up_deriv = -exp(-2 * t);
+s = em_shift(dt, 1);
+[g1, g2] = ddm_fpt_full(mu, 1, -0.8 - s, b_up + s, 0, b_up_deriv, dt, 10);
+[p_up, t_mean] = fpt_stats(g1, g2, dt);
+[t, b] = ddm_rand_asym(mu, -0.8, b_up, dt, 20000, 1);
+check_samples(t, b, p_up, t_mean, 2 * dt);
+[t, b] = ddm_rand_full(mu, 1, -0.8, b_up, dt, 20000, 0, 2);
+check_samples(t, b, p_up, t_mean, 2 * dt);
+end
+
+
+function full_leak_vs_fpt
+dt = 1e-3;
+s = em_shift(dt, 1.5);
+[g1, g2] = ddm_fpt_full(0.8, 1.5, -1 - s, 1.2 + s, 0, 0, dt, 20, 0.5);
+[p_up, t_mean] = fpt_stats(g1, g2, dt);
+[t, b] = ddm_rand_full(0.8, 1.5, -1, 1.2, dt, 20000, 0.5, 1);
+check_samples(t, b, p_up, t_mean, 2 * dt);
+end
+
+
+function output_size
+[t, b] = ddm_rand_sym(0.5, 1, 1e-3, 10);
+assert(isequal(size(t), [1 10]) && isequal(size(b), [1 10]));
+assert(isa(t, 'double') && islogical(b));
+[t, b] = ddm_rand_asym(0.5, -1, 1, 1e-3, 10);
+assert(isequal(size(t), [1 10]) && isequal(size(b), [1 10]));
+assert(isa(t, 'double') && islogical(b));
+[t, b] = ddm_rand_full(0.5, 1, -1, 1, 1e-3, 10);
+assert(isequal(size(t), [1 10]) && isequal(size(b), [1 10]));
+assert(isa(t, 'double') && islogical(b));
+end
+
+
+function seed
+fs = {@(s) ddm_rand_sym(0.5, 1, 1e-3, 20, s), ...
+      @(s) ddm_rand_sym([0.5 0.6], 1, 1e-3, 20, s), ...
+      @(s) ddm_rand_asym(0.5, -1, 1, 1e-3, 20, s), ...
+      @(s) ddm_rand_asym([0.5 0.6], -1, 1, 1e-3, 20, s), ...
+      @(s) ddm_rand_full(0.5, 1, -1, 1, 1e-3, 20, 0, s), ...
+      @(s) ddm_rand_full([0.5 0.6], 1, -1, 1, 1e-3, 20, 0.5, s)};
+for i = 1:numel(fs)
+    [t1, b1] = fs{i}(5);
+    [t2, b2] = fs{i}(5);
+    [t3, ~] = fs{i}(6);
+    % seed 0 uses a random seed
+    [t4, ~] = fs{i}(0);
+    [t5, ~] = fs{i}(0);
+    assert(isequal(t1, t2) && isequal(b1, b2), 'same seed, function %d', i);
+    assert(~isequal(t1, t3), 'different seeds, function %d', i);
+    assert(~isequal(t4, t5), 'random seeds, function %d', i);
+end
+end
+
+
+function errors
+expect_error(@() ddm_rand_sym(0.5, 1, 1e-3));
+expect_error(@() ddm_rand_sym(0.5, 1, 1e-3, 10, 1, 1));
+expect_error(@() ddm_rand_sym(0.5, 1, 0, 10));
+expect_error(@() ddm_rand_sym(0.5, 1, 1e-3, 0));
+expect_error(@() ddm_rand_sym(0.5, [1 1; 1 1], 1e-3, 10));
+expect_error(@() ddm_rand_asym(0.5, -1, 1, 1e-3));
+expect_error(@() ddm_rand_asym(0.5, -1, 1, 1e-3, 10, 1, 1));
+expect_error(@() ddm_rand_asym(0.5, -1, 1, 0, 10));
+expect_error(@() ddm_rand_asym(0.5, -1, 1, 1e-3, 0));
+expect_error(@() ddm_rand_full(0.5, 1, -1, 1, 1e-3));
+expect_error(@() ddm_rand_full(0.5, 1, -1, 1, 1e-3, 10, 0, 1, 1));
+expect_error(@() ddm_rand_full(0.5, 1, -1, 1, 0, 10));
+expect_error(@() ddm_rand_full(0.5, 1, -1, 1, 1e-3, 0));
+expect_error(@() ddm_rand_full(0.5, 1, -1, 1, 1e-3, 10, -0.5));
+end
