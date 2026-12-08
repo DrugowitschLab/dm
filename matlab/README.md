@@ -10,61 +10,50 @@ The provided MATLAB MEX functions are
 
 `ddm_rand_asym`: samples first-passage time and boundary from diffusion models with asymmetric bounds. See [ddm_rand_asym.m](ddm_rand_asym.m) for usage information.
 
-Usage
------
+Compiling
+---------
 
-The MATLAB MEX functions need to be compiled before use, which requires MATLAB R2018a or later. To do so, run
+The MEX functions need to be compiled before use, which requires MATLAB R2018a or later, and a C++ compiler that is supported by MATLAB's `mex` (see `mex -setup C++`). To compile them, call
 
-```Shell
-mex -R2018a CXXFLAGS='$CXXFLAGS -std=c++11' ddm_fpt.cpp ../src/ddm_fpt_lib.cpp
-mex -R2018a CXXFLAGS='$CXXFLAGS -std=c++11' ddm_fpt_full.cpp ../src/ddm_fpt_lib.cpp
-mex -R2018a CXXFLAGS='$CXXFLAGS -std=c++11' ddm_rand_sym.cpp ../src/ddm_fpt_lib.cpp
-mex -R2018a CXXFLAGS='$CXXFLAGS -std=c++11' ddm_rand_asym.cpp ../src/ddm_fpt_lib.cpp
-mex -R2018a CXXFLAGS='$CXXFLAGS -std=c++11' ddm_rand_full.cpp ../src/ddm_fpt_lib.cpp
+```Matlab
+build_mex
 ```
 
-at the MATLAB prompt. Alternatively, the files can be compiled at the shell. Do do so, use
+at the MATLAB prompt, in this folder. This compiles all MEX functions with [build_mex.m](build_mex.m), which can also be called from other folders if this folder is on the MATLAB path. Any arguments are passed on to `mex`, such that, for example, `build_mex('-g')` compiles them with debugging information. Alternatively, call
 
 ```Shell
-mex -R2018a CXXFLAGS="$CXXFLAGS -std=c++11" ddm_fpt.cpp ../src/ddm_fpt_lib.cpp
-mex -R2018a CXXFLAGS="$CXXFLAGS -std=c++11" ddm_fpt_full.cpp ../src/ddm_fpt_lib.cpp
-mex -R2018a CXXFLAGS="$CXXFLAGS -std=c++11" ddm_rand_sym.cpp ../src/ddm_fpt_lib.cpp
-mex -R2018a CXXFLAGS="$CXXFLAGS -std=c++11" ddm_rand_asym.cpp ../src/ddm_fpt_lib.cpp
-mex -R2018a CXXFLAGS='$CXXFLAGS -std=c++11' ddm_rand_full.cpp ../src/ddm_fpt_lib.cpp
+matlab -batch build_mex
 ```
 
-at the Windows Command Prompt (using double quotes, (")), or
+at the shell in this folder (requires MATLAB R2019a or later). Each MEX function can also be compiled individually, e.g., by `mex -R2018a ddm_fpt.cpp ../src/ddm_fpt_lib.cpp`.
+
+
+Testing
+-------
+
+The tests in [tests/](tests/) are run by calling
+
+```Matlab
+run_tests
+```
+
+at the MATLAB prompt in the [tests/](tests/) folder, after compiling the MEX functions. `run_tests` raises an error if any of the tests fail.
+
+
+GNU Octave
+----------
+
+The MEX functions can also be compiled, tested, and used with [GNU Octave](https://octave.org), which implements the MATLAB MEX interface. On macOS, Octave can be installed with [Homebrew](https://brew.sh) by `brew install octave` (on Linux, use the distribution's `octave` package, which on Debian/Ubuntu also requires `liboctave-dev`). Then, call `build_mex` and `run_tests` at the Octave prompt as described above, or call
 
 ```Shell
-mex -R2018a CXXFLAGS='$CXXFLAGS -std=c++11' ddm_fpt.cpp ../src/ddm_fpt_lib.cpp
-mex -R2018a CXXFLAGS='$CXXFLAGS -std=c++11' ddm_fpt_full.cpp ../src/ddm_fpt_lib.cpp
-mex -R2018a CXXFLAGS='$CXXFLAGS -std=c++11' ddm_rand_sym.cpp ../src/ddm_fpt_lib.cpp
-mex -R2018a CXXFLAGS='$CXXFLAGS -std=c++11' ddm_rand_asym.cpp ../src/ddm_fpt_lib.cpp
-mex -R2018a CXXFLAGS='$CXXFLAGS -std=c++11' ddm_rand_full.cpp ../src/ddm_fpt_lib.cpp
+octave --eval "build_mex"
+octave --path tests --eval "run_tests"
 ```
 
-at the Mac and Linux shell command line (using single quotes (')). Note that, for older versions of MATLAB, all occurences of `CXXFLAGS` might need to be replaced with `CFLAGS`.
-
-The location of the `mex` executable and exact syntax for specifying the compiler flags might be depend on OS and installation details.
-
-
-Testing with GNU Octave
------------------------
-
-The MEX functions can be compiled and tested without MATLAB, using [GNU Octave](https://octave.org), which implements the MATLAB MEX interface. On macOS, Octave can be installed with [Homebrew](https://brew.sh) by `brew install octave` (on Linux, use the distribution's `octave` package, which on Debian/Ubuntu also requires `liboctave-dev`). Then, compile the MEX functions in this folder at the shell with
-
-```Shell
-for f in ddm_fpt ddm_fpt_full ddm_rand_sym ddm_rand_asym ddm_rand_full; do
-    CXXFLAGS="-O2 -std=c++11" mkoctfile --mex -R2018a $f.cpp ../src/ddm_fpt_lib.cpp || break
-done
-```
-
-which creates the files `ddm_*.mex`. The example script plots its results in figure windows. To run it and keep Octave open to view these figures, use
+at the shell in this folder. The example script plots its results in figure windows. To run it and keep Octave open to view these figures, use
 
 ```Shell
 octave --persist --eval "ddm_fpt_example"
 ```
 
-or call `ddm_fpt_example` at the Octave prompt.
-
-Alternatively, the MEX functions can be compiled at the Octave prompt with `mex ddm_fpt.cpp ../src/ddm_fpt_lib.cpp`, and so on. Note that Octave is not MATLAB: passing these tests does not guarantee that the MEX functions compile and run correctly in MATLAB.
+or call `ddm_fpt_example` at the Octave prompt. Note that Octave is not MATLAB: passing the tests in Octave does not guarantee that the MEX functions compile and run correctly in MATLAB.

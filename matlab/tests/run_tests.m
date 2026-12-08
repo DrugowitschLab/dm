@@ -26,7 +26,8 @@ mex_names = {'ddm_fpt', 'ddm_fpt_full', 'ddm_rand_sym', 'ddm_rand_asym', ...
 for i = 1:numel(mex_names)
     if exist(mex_names{i}) ~= 3
         error('run_tests:NotCompiled', ...
-              'MEX function %s not found; compile it first', mex_names{i});
+              'MEX function %s not found; compile it first with build_mex', ...
+              mex_names{i});
     end
 end
 
