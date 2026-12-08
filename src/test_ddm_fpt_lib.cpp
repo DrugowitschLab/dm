@@ -162,6 +162,66 @@ void test_rand()
 }
 
 
+/**
+ * Tests the fast sampler for drift * bound >= 1 (inverse-normal proposal).
+ *
+ * Compares the mean first-passage time to its analytical value, and the
+ * probability of long first-passage times (handled by the long-time series)
+ * to that computed from the first-passage time density. Returns true if both
+ * are within 4 standard errors.
+ **/
+bool test_rand_fast_invnorm()
+{
+    const int n = 1000000;
+    const double dt = 0.001;
+    const double drifts[] = {1.0, 1.5, 2.0};
+    const double bounds[] = {1.0, 1.0, 0.8};
+    bool passed = true;
+
+    std::cout << "-- Testing fast sampling for drift * bound >= 1" << std::endl;
+    for (int c = 0; c < 3; ++c) {
+        const double drift = drifts[c], bound = bounds[c];
+        // long-time series used for normalised times t / bound^2 >= 2.5
+        const double t_long = 2.5 * bound * bound;
+        DMConstDriftConstBound dm(drift, bound, dt);
+
+        // sample mean, its standard error, and fraction of long times
+        std::mt19937 rngeng(1234);
+        double t_sum = 0.0, t2_sum = 0.0, long_frac = 0.0;
+        for (int i = 0; i < n; ++i) {
+            const double t = dm.rand(rngeng).t();
+            t_sum += t;
+            t2_sum += t * t;
+            if (t > t_long) long_frac += 1.0;
+        }
+        const double t_mean = t_sum / n;
+        const double t_se = std::sqrt((t2_sum / n - t_mean * t_mean) / n);
+        long_frac /= n;
+
+        // expected values, long-time probability from density up to 20 * t_long
+        const double t_mean_exp = bound / drift * std::tanh(bound * drift);
+        const int n_pdf = static_cast<int>(std::ceil(20 * t_long / dt));
+        ExtArray g1(n_pdf), g2(n_pdf);
+        dm.pdfseq(n_pdf, g1, g2);
+        double long_frac_exp = 0.0;
+        for (int i = 0; i < n_pdf; ++i)
+            if ((i + 1) * dt > t_long) long_frac_exp += (g1[i] + g2[i]) * dt;
+        const double long_frac_se =
+            std::sqrt(long_frac_exp * (1 - long_frac_exp) / n);
+
+        const bool ok = std::fabs(t_mean - t_mean_exp) < 4 * t_se &&
+                        std::fabs(long_frac - long_frac_exp) < 4 * long_frac_se;
+        passed = passed && ok;
+        std::cout << "drift = " << drift << ", bound = " << bound
+            << ":  <T> = " << t_mean << " (expected " << t_mean_exp << ")"
+            << ",  P(T > " << t_long << ") = " << long_frac
+            << " (expected " << long_frac_exp << ")"
+            << (ok ? "  PASSED" : "  FAILED") << std::endl;
+    }
+    return passed;
+}
+
+
 int main()
 {
     test_pdfseq_diff();
@@ -169,4 +229,7 @@ int main()
     test_mnorm();
     std::cout << std::endl;
     test_rand();
+    std::cout << std::endl;
+    const bool passed = test_rand_fast_invnorm();
+    return passed ? 0 : 1;
 }

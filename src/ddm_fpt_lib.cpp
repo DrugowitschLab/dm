@@ -136,7 +136,7 @@ FastDMSamplingBase::value_t FastDMSamplingInvNorm::rand(rngeng_t& rngeng)
         } else {
             // long-time series
             constexpr value_t Cl = -0.6773740579341821; // -log(pi/4)-log(2pi)/2;
-            if (acceptt(t, std::exp(Cl - one2t - 3 / 2 * std::log(t)) * unif_dist(rngeng), 
+            if (acceptt(t, std::exp(Cl - one2t - 1.5 * std::log(t)) * unif_dist(rngeng), 
                         PI * PI * t / 8)) return t;
         }
     }
