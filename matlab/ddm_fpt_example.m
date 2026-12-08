@@ -14,7 +14,10 @@
 % time discretisation, maximum time
 delta_t = 1e-3;
 t_max = 2.5;
+% times of densities, starting at delta_t
 ts = (1:ceil(t_max / delta_t)) * delta_t;
+% times of time-varying parameters, starting at 0
+t_par = ts - delta_t;
 
 figure;
 hold on;
@@ -29,23 +32,25 @@ h(1) = plot(ts, g1, 'k-', 'LineWidth', 1);
 plot(ts, -g2, 'k-', 'LineWidth', 1);
 
 % linear time-varying bound, constant drift
-bound = 1 - 0.25 * ts;
-% same as [g1, g2] = ddm_fpt_full(1, 1, -bound, bound, 0.25, -0.25, ...
-%                                 delta_t, t_max);
+bound = 1 - 0.25 * t_par;
+% same as (up to discretisation errors), with bound derivatives -0.25,
+% [g1, g2] = ddm_fpt_full(1, 1, -bound, bound, 0.25 * ones(size(bound)), ...
+%                         -0.25 * ones(size(bound)), delta_t, t_max);
 [g1, g2] = ddm_fpt(1, bound, delta_t, t_max);
 h(2) = plot(ts, g1, 'b-', 'LineWidth', 1);
 plot(ts, -g2, 'b-', 'LineWidth', 1);
 
 % constant bound, time-varying drift
-mu = 1 + 0.5 * ts;
+mu = 1 + 0.5 * t_par;
 % same as [g1, g2] = ddm_fpt_full(mu, 1, -1, 1, 0, 0, delta_t, t_max);
 [g1, g2] = ddm_fpt(mu, 1, delta_t, t_max);
 h(3) = plot(ts, g1, 'r-', 'LineWidth', 1);
 plot(ts, -g2, 'r-', 'LineWidth', 1);
 
 % time-varying bound, time-varying drift
-% same as [g1, g2] = ddm_fpt_full(mu, 1, -bound, bound, 0.25, -0.25, ...
-%                                 delta_t, t_max);
+% same as [g1, g2] = ddm_fpt_full(mu, 1, -bound, bound, ...
+%                                 0.25 * ones(size(bound)), ...
+%                                 -0.25 * ones(size(bound)), delta_t, t_max);
 [g1, g2] = ddm_fpt(mu, bound, delta_t, t_max);
 h(4) = plot(ts, g1, 'g-', 'LineWidth', 1);
 plot(ts, -g2, 'g-', 'LineWidth', 1);
@@ -58,7 +63,7 @@ plot(ts, -g2, 'b--', 'LineWidth', 1);
 
 % constant bound, weighted integration with weights a and k = 1, which
 % corresponds to drift k a^2 and diffusion variance a^2
-a = 0.6 + 0.4 * cos(ts * 2 * pi);
+a = 0.6 + 0.4 * cos(t_par * 2 * pi);
 % same as [g1, g2] = ddm_fpt_full(a.^2, a.^2, -1, 1, 0, 0, delta_t, t_max);
 [g1, g2] = ddm_fpt(a, 1, delta_t, t_max, 1);
 h(6) = plot(ts, g1, 'r--', 'LineWidth', 1);

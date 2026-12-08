@@ -87,7 +87,7 @@ end
 
 function weighted_vs_full
 dt = 1e-3;
-t = (1:3000) * dt;
+t = (0:2999) * dt;
 a = 1 + 0.5 * cos(t * 2 * pi);
 k = 1.5;
 bound = 1 + 0.5 * exp(-2 * t);
