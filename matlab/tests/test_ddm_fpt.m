@@ -5,7 +5,7 @@ tests = {@constant_vs_exact, @full_constant_vs_exact, @output_size, ...
          @time_varying_bound_vs_full, @weighted_constant_is_unweighted, ...
          @weighted_vs_full, @leak, @mnorm, @mnorm_no_is_default, ...
          @t_max_below_delta_t, @errors, @full_errors, @invalid_values, ...
-         @full_invalid_values, @output_count};
+         @full_invalid_values, @output_count, @numeric_types};
 end
 
 
@@ -227,6 +227,37 @@ assert(isequal(g1, h1));
 expect_too_many_outputs(@() ddm_fpt(0.5, 1, 0.01, 1), 'ddm_fpt:WrongOutputs');
 expect_too_many_outputs(@() ddm_fpt_full(0.5, 1, -1, 1, 0, 0, 0.01, 1), ...
                         'ddm_fpt_full:WrongOutputs');
+end
+
+
+function numeric_types
+% non-double numeric arguments are converted to double; the used values are
+% exactly representable in all types
+[g1, g2] = ddm_fpt([0.5 0.25], [1 2], 0.0625, 2);
+types = {@single, @int32, @uint8, @int64};
+for i = 1:numel(types)
+    to_type = types{i};
+    if i == 1
+        [h1, h2] = ddm_fpt(to_type([0.5 0.25]), to_type([1 2]), to_type(0.0625), ...
+                           to_type(2));
+    else
+        % integer types cannot hold the non-integer values
+        [h1, h2] = ddm_fpt([0.5 0.25], to_type([1 2]), 0.0625, to_type(2));
+    end
+    assert(isequal(g1, h1) && isequal(g2, h2), 'type %s', func2str(to_type));
+end
+[g1, g2] = ddm_fpt(single(1), 1, 0.0625, 2, single(0.5));
+[h1, h2] = ddm_fpt(1, 1, 0.0625, 2, 0.5);
+assert(isequal(g1, h1) && isequal(g2, h2));
+[g1, g2] = ddm_fpt_full(single(0.5), int8(1), int16(-1), 1, 0, 0, 0.0625, 2, single(0.5));
+[h1, h2] = ddm_fpt_full(0.5, 1, -1, 1, 0, 0, 0.0625, 2, 0.5);
+assert(isequal(g1, h1) && isequal(g2, h2));
+% non-numeric and complex arguments are rejected
+id = 'ddm_fpt:WrongInput';
+expect_error(@() ddm_fpt(true, 1, 0.01, 1), id);
+expect_error(@() ddm_fpt({0.5}, 1, 0.01, 1), id);
+expect_error(@() ddm_fpt(single(0.5i), 1, 0.01, 1), id);
+expect_error(@() ddm_fpt(single(NaN), 1, 0.01, 1), id);
 end
 
 

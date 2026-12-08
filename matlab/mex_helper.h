@@ -86,14 +86,14 @@ public:
     /* true if argument i is given and a string */
     bool is_string(int i) const { return i < nrhs_ && mxIsChar(prhs_[i]); }
 
-    /* returns argument i, which needs to be a non-empty real double vector
+    /* returns argument i, which needs to be a non-empty real numeric vector
      * with only finite elements */
     MexVector vector(int i, const char* name) const
     {
-        const mxArray* a = prhs_[i];
+        const mxArray* a = as_double(prhs_[i]);
         if (!is_real_double(a) || mxGetNumberOfDimensions(a) != 2 ||
             (mxGetM(a) > 1 && mxGetN(a) > 1))
-            error("WrongInput", "%s expected to be a real double vector", name);
+            error("WrongInput", "%s expected to be a real numeric vector", name);
         const size_t size = mxGetNumberOfElements(a);
         if (size == 0)
             error("WrongInput", "%s must not be empty", name);
@@ -108,12 +108,12 @@ public:
         return v;
     }
 
-    /* returns argument i, which needs to be a finite real double scalar */
+    /* returns argument i, which needs to be a finite real numeric scalar */
     double scalar(int i, const char* name) const
     {
-        const mxArray* a = prhs_[i];
+        const mxArray* a = as_double(prhs_[i]);
         if (!is_real_double(a) || mxGetNumberOfElements(a) != 1)
-            error("WrongInput", "%s expected to be a real double scalar", name);
+            error("WrongInput", "%s expected to be a real numeric scalar", name);
         const double x = mxGetScalar(a);
         if (!std::isfinite(x))
             error("WrongInput", "%s needs to be finite", name);
@@ -228,6 +228,19 @@ private:
     static bool is_real_double(const mxArray* a)
     {
         return mxIsDouble(a) && !mxIsComplex(a) && !mxIsSparse(a);
+    }
+
+    /* returns a, converted to double if it is of another numeric type. The
+     * converted array is temporary, and freed when the MEX function returns
+     * or raises an error. */
+    static const mxArray* as_double(const mxArray* a)
+    {
+        if (mxIsDouble(a) || !mxIsNumeric(a)) return a;
+        mxArray* in = const_cast<mxArray*>(a);
+        mxArray* out = nullptr;
+        if (mexCallMATLAB(1, &out, 1, &in, "double") != 0 || out == nullptr)
+            return a;
+        return out;
     }
 
     const char* fname_;

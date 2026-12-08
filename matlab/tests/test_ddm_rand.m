@@ -3,7 +3,7 @@ function tests = test_ddm_rand
 tests = {@sym_constant_vs_exact, @asym_constant_vs_exact, ...
          @full_constant_vs_exact, @sym_time_varying_vs_fpt, ...
          @asym_time_varying_vs_fpt, @full_leak_vs_fpt, @output_size, ...
-         @seed, @errors, @invalid_values, @output_count};
+         @seed, @errors, @invalid_values, @output_count, @numeric_types};
 end
 
 
@@ -167,6 +167,21 @@ for i = 1:numel(fs)
     assert(isequal(t, ans), 'no output, function %d', i);
     expect_too_many_outputs(fs{i}, ids{i});
 end
+end
+
+
+function numeric_types
+% non-double numeric arguments are converted to double
+[t1, b1] = ddm_rand_sym(0.5, 1, 0.0625, 10, 3);
+[t2, b2] = ddm_rand_sym(single(0.5), int32(1), single(0.0625), int32(10), uint16(3));
+assert(isequal(t1, t2) && isequal(b1, b2));
+[t1, b1] = ddm_rand_asym([0.5 0.25], -1, 1, 0.0625, 10, 3);
+[t2, b2] = ddm_rand_asym(single([0.5 0.25]), int8(-1), 1, 0.0625, uint8(10), 3);
+assert(isequal(t1, t2) && isequal(b1, b2));
+[t1, b1] = ddm_rand_full(0.5, 1, -1, 1, 0.0625, 10, 0.5, 3);
+[t2, b2] = ddm_rand_full(0.5, int32(1), -1, 1, 0.0625, int64(10), single(0.5), int32(3));
+assert(isequal(t1, t2) && isequal(b1, b2));
+expect_error(@() ddm_rand_sym(0.5, 1, 0.01, '1'), 'ddm_rand_sym:WrongInput');
 end
 
 
