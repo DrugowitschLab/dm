@@ -540,7 +540,7 @@ PyDoc_STRVAR(ddm_doc,
 "Functions to compute first-passage time densities: fpt, fpt_w, fpt_full.\n"
 "Functions to draw first-passage time and bound samples: rand_sym, rand_asym.\n"
 "\n"
-"See https://github.com/jdrugo/dm for documentation.");
+"See https://github.com/DrugowitschLab/dm for documentation.");
 
 static struct PyModuleDef ddmmodule = {
     PyModuleDef_HEAD_INIT,

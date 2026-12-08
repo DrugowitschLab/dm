@@ -1,7 +1,7 @@
 dm
 ==
 
-[![tests](https://github.com/jdrugo/dm/actions/workflows/tests.yml/badge.svg)](https://github.com/jdrugo/dm/actions/workflows/tests.yml)
+[![tests](https://github.com/DrugowitschLab/dm/actions/workflows/tests.yml/badge.svg)](https://github.com/DrugowitschLab/dm/actions/workflows/tests.yml)
 
 Diffusion model first passage time distribution and sampling library in C++11, with Python and MATLAB interface.
 
@@ -131,7 +131,7 @@ The factory functions create an instance of one of the following classes:
 Interfaces
 ----------
 
-See [matlab/README.md](matlab/README.md) and [python/README.md](python/README.md) for a description of the corresponding interface. The Python module can be installed by `pip install git+https://github.com/jdrugo/dm`.
+See [matlab/README.md](matlab/README.md) and [python/README.md](python/README.md) for a description of the corresponding interface. The Python module can be installed by `pip install git+https://github.com/DrugowitschLab/dm`.
 
 
 Testing

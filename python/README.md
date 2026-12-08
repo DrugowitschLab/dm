@@ -9,7 +9,7 @@ Installation
 The Python module `ddm` requires Python 3.9 or later, and NumPy 1.22 or later. It can be built and installed directly from GitHub by
 
 ```Shell
-pip install git+https://github.com/jdrugo/dm
+pip install git+https://github.com/DrugowitschLab/dm
 ```
 
 or, from a local copy of the repository, by calling
