@@ -28,85 +28,33 @@
  * the bound are constant.
  */
 
-#include "mex.h"
-
 #include "mex_helper.h"
-#include "../src/ddm_fpt_lib.h"
 
-#include <string>
-#include <cassert>
-#include <algorithm>
+#include <cmath>
 
 
 /** the gateway function */
 void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
 {
     /* [t, b] = ddm_rand_asym(mu, b_lo, b_up, delta_t, n[, seed]) */
-
-    /* Check argument number */
-    if (nlhs != 2) {
-        mexErrMsgIdAndTxt("ddm_rand_asym:WrongOutputs", 
-                          "Wrong number of output arguments");
-    }
-    if (nrhs != 5 && nrhs != 6) {
-        mexErrMsgIdAndTxt("ddm_rand_asym:WrongInputs",
-                          "Wrong number of input arguments");
-    }
-
-    /* Process first 4 arguments */
-    if (!MEX_ARGIN_IS_REAL_VECTOR(0))
-        mexErrMsgIdAndTxt("ddm_rand_asym:WrongInput",
-                          "First input argument expected to be a vector");
-    if (!MEX_ARGIN_IS_REAL_VECTOR(1))
-        mexErrMsgIdAndTxt("ddm_rand_asym:WrongInput",
-                          "Second input argument expected to be a vector");
-    if (!MEX_ARGIN_IS_REAL_VECTOR(2))
-        mexErrMsgIdAndTxt("ddm_rand_asym:WrongInput",
-                          "Third input argument expected to be a vector");
-    if (!MEX_ARGIN_IS_REAL_DOUBLE(3))
-        mexErrMsgIdAndTxt("ddm_rand_asym:WrongInput",
-                          "Fourth input argument expected to be a double");
-    if (!MEX_ARGIN_IS_REAL_DOUBLE(4))
-        mexErrMsgIdAndTxt("ddm_rand_asym:WrongInput",
-                          "Fifth input argument expected to be a double");
-    if (nrhs == 6 && !MEX_ARGIN_IS_REAL_DOUBLE(5))
-        mexErrMsgIdAndTxt("ddm_rand_asym:WrongInput",
-                          "Sixth input argument expected to be a double");
-    int mu_size = std::max(mxGetN(prhs[0]), mxGetM(prhs[0]));
-    int b_lo_size = std::max(mxGetN(prhs[1]), mxGetM(prhs[1]));
-    int b_up_size = std::max(mxGetN(prhs[2]), mxGetM(prhs[2]));
-    ExtArray mu(ExtArray::shared_noowner(mxGetPr(prhs[0])), mu_size);
-    ExtArray b_lo(ExtArray::shared_noowner(mxGetPr(prhs[1])), b_lo_size);
-    ExtArray b_up(ExtArray::shared_noowner(mxGetPr(prhs[2])), b_up_size);
-    double delta_t = mxGetScalar(prhs[3]);
-    int n = (int) mxGetScalar(prhs[4]);
-    int rngseed = 0;
-    if (nrhs == 6)
-        rngseed = (int) mxGetScalar(prhs[5]);
+    const MexArgs args("ddm_rand_asym", nrhs, prhs);
+    args.check_counts(nlhs, 2, 5, 6);
+    const MexVector mu = args.vector(0, "mu");
+    const MexVector b_lo = args.vector(1, "b_lo");
+    const MexVector b_up = args.vector(2, "b_up");
+    const double delta_t = args.scalar(3, "delta_t");
+    const int n = args.integer(4, "n");
+    const int seed = args.size() > 5 ? args.integer(5, "seed") : 0;
     if (delta_t <= 0.0)
-        mexErrMsgIdAndTxt("ddm_rand_asym:WrongInput",
-                          "delta_t needs to be larger than 0.0");
+        args.error("WrongInput", "delta_t needs to be larger than 0");
     if (n <= 0)
-        mexErrMsgIdAndTxt("ddm_rand_asym:WrongInput",
-                          "n needs to be larger than 0");
-    
-    /* reserve space for output */
-    plhs[0] = mxCreateDoubleMatrix(1, n, mxREAL);
-    plhs[1] = mxCreateLogicalMatrix(1, n);
-    double* t = mxGetPr(plhs[0]);
-    mxLogical* b = mxGetLogicals(plhs[1]);
+        args.error("WrongInput", "n needs to be larger than 0");
 
-    /* perform sampling */
-    DMBase* dm = DMBase::create(mu, ExtArray::const_array(1.0), b_lo, b_up,
+    /* draw samples */
+    DMBase* dm = DMBase::create(mu.ext(), ExtArray::const_array(1.0),
+                                b_lo.ext(), b_up.ext(),
                                 ExtArray::const_array(0.0), ExtArray::const_array(0.0),
                                 delta_t);
-    DMBase::rngeng_t rngeng;
-    if (rngseed == 0) rngeng.seed(std::random_device()());
-    else rngeng.seed(rngseed);
-    for (int i = 0; i < n; ++i) {
-        DMSample s = dm->rand(rngeng);
-        t[i] = s.t();
-        b[i] = s.upper_bound() ? 1 : 0;
-    }
+    mex_draw_samples(*dm, n, seed, plhs[0], plhs[1]);
     delete dm;
 }

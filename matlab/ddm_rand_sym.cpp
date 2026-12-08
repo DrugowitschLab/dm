@@ -26,78 +26,29 @@
  * the bound are constant.
  */
 
-#include "mex.h"
-
 #include "mex_helper.h"
-#include "../src/ddm_fpt_lib.h"
 
-#include <string>
-#include <cassert>
-#include <algorithm>
+#include <cmath>
 
 
 /** the gateway function */
 void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
 {
     /* [t, b] = ddm_rand_sym(mu, bound, delta_t, n[, seed]) */
-
-    /* Check argument number */
-    if (nlhs != 2) {
-        mexErrMsgIdAndTxt("ddm_rand_sym:WrongOutputs", 
-                          "Wrong number of output arguments");
-    }
-    if (nrhs != 4 && nrhs != 5) {
-        mexErrMsgIdAndTxt("ddm_rand_sym:WrongInputs",
-                          "Wrong number of input arguments");
-    }
-
-    /* Process first 4 arguments */
-    if (!MEX_ARGIN_IS_REAL_VECTOR(0))
-        mexErrMsgIdAndTxt("ddm_rand_sym:WrongInput",
-                          "First input argument expected to be a vector");
-    if (!MEX_ARGIN_IS_REAL_VECTOR(1))
-        mexErrMsgIdAndTxt("ddm_rand_sym:WrongInput",
-                          "Second input argument expected to be a vector");
-    if (!MEX_ARGIN_IS_REAL_DOUBLE(2))
-        mexErrMsgIdAndTxt("ddm_rand_sym:WrongInput",
-                          "Third input argument expected to be a double");
-    if (!MEX_ARGIN_IS_REAL_DOUBLE(3))
-        mexErrMsgIdAndTxt("ddm_rand_sym:WrongInput",
-                          "Fourth input argument expected to be a double");
-    if (nrhs == 5 && !MEX_ARGIN_IS_REAL_DOUBLE(4))
-        mexErrMsgIdAndTxt("ddm_rand_sym:WrongInput",
-                          "Fifth input argument expected to be a double");
-    int mu_size = std::max(mxGetN(prhs[0]), mxGetM(prhs[0]));
-    int bound_size = std::max(mxGetN(prhs[1]), mxGetM(prhs[1]));
-    ExtArray mu(ExtArray::shared_noowner(mxGetPr(prhs[0])), mu_size);
-    ExtArray bound(ExtArray::shared_noowner(mxGetPr(prhs[1])), bound_size);
-    double delta_t = mxGetScalar(prhs[2]);
-    int n = (int) mxGetScalar(prhs[3]);
-    int rngseed = 0;
-    if (nrhs == 5)
-        rngseed = (int) mxGetScalar(prhs[4]);
+    const MexArgs args("ddm_rand_sym", nrhs, prhs);
+    args.check_counts(nlhs, 2, 4, 5);
+    const MexVector mu = args.vector(0, "mu");
+    const MexVector bound = args.vector(1, "bound");
+    const double delta_t = args.scalar(2, "delta_t");
+    const int n = args.integer(3, "n");
+    const int seed = args.size() > 4 ? args.integer(4, "seed") : 0;
     if (delta_t <= 0.0)
-        mexErrMsgIdAndTxt("ddm_rand_sym:WrongInput",
-                          "delta_t needs to be larger than 0.0");
+        args.error("WrongInput", "delta_t needs to be larger than 0");
     if (n <= 0)
-        mexErrMsgIdAndTxt("ddm_rand_sym:WrongInput",
-                          "n needs to be larger than 0");
-    
-    /* reserve space for output */
-    plhs[0] = mxCreateDoubleMatrix(1, n, mxREAL);
-    plhs[1] = mxCreateLogicalMatrix(1, n);
-    double* t = mxGetPr(plhs[0]);
-    mxLogical* b = mxGetLogicals(plhs[1]);
+        args.error("WrongInput", "n needs to be larger than 0");
 
-    /* perform sampling */
-    DMBase* dm = DMBase::create(mu, bound, delta_t);
-    DMBase::rngeng_t rngeng;
-    if (rngseed == 0) rngeng.seed(std::random_device()());
-    else rngeng.seed(rngseed);
-    for (int i = 0; i < n; ++i) {
-        DMSample s = dm->rand(rngeng);
-        t[i] = s.t();
-        b[i] = s.upper_bound() ? 1 : 0;
-    }
+    /* draw samples */
+    DMBase* dm = DMBase::create(mu.ext(), bound.ext(), delta_t);
+    mex_draw_samples(*dm, n, seed, plhs[0], plhs[1]);
     delete dm;
 }

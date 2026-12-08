@@ -48,113 +48,34 @@
  * the mass expected to occur after t_max. By default, 'mnorm' is set to 'no'. 
  */
 
-#include "mex.h"
-
 #include "mex_helper.h"
-#include "../src/ddm_fpt_lib.h"
 
-#include <string>
-#include <cassert>
-#include <algorithm>
+#include <cmath>
 
 
 /** the gateway function */
 void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
 {
-    /* [g1, g2] = ddm_fpt(mu, bound, delta_t, t_max) or
-       [g1, g2] = ddm_fpt(a, k, bound, delta_t, t_max) */
-
-    /* Check argument number */
-    if (nlhs != 2) {
-        mexErrMsgIdAndTxt("ddm_fpt:WrongOutputs", 
-                          "Wrong number of output arguments");
-    }
-    if (nrhs < 4) {
-        mexErrMsgIdAndTxt("ddm_fpt:WrongInputs",
-                          "Too few input arguments");
-    }
-
-    /* Process first 4 arguments */
-    if (!MEX_ARGIN_IS_REAL_VECTOR(0))
-        mexErrMsgIdAndTxt("ddm_fpt:WrongInput",
-                          "First input argument expected to be a vector");
-    if (!MEX_ARGIN_IS_REAL_VECTOR(1))
-        mexErrMsgIdAndTxt("ddm_fpt:WrongInput",
-                          "Second input argument expected to be a vector");
-    if (!MEX_ARGIN_IS_REAL_DOUBLE(2))
-        mexErrMsgIdAndTxt("ddm_fpt:WrongInput",
-                          "Third input argument expected to be a double");
-    if (!MEX_ARGIN_IS_REAL_DOUBLE(3))
-        mexErrMsgIdAndTxt("ddm_fpt:WrongInput",
-                          "Fourth input argument expected to be a double");
-    int mu_size = std::max(mxGetN(prhs[0]), mxGetM(prhs[0]));
-    int bound_size = std::max(mxGetN(prhs[1]), mxGetM(prhs[1]));
-    ExtArray mu(ExtArray::shared_noowner(mxGetPr(prhs[0])), mu_size);
-    ExtArray bound(ExtArray::shared_noowner(mxGetPr(prhs[1])), bound_size);
-    double delta_t = mxGetScalar(prhs[2]);
-    double t_max = mxGetScalar(prhs[3]);
+    /* [g1, g2] = ddm_fpt(mu, bound, delta_t, t_max[, k][, 'mnorm', 'yes'/'no']) */
+    const MexArgs args("ddm_fpt", nrhs, prhs);
+    args.check_counts(nlhs, 2, 4, 7);
+    const MexVector mu = args.vector(0, "mu");
+    const MexVector bound = args.vector(1, "bound");
+    const double delta_t = args.scalar(2, "delta_t");
+    const double t_max = args.scalar(3, "t_max");
     if (delta_t <= 0.0)
-        mexErrMsgIdAndTxt("ddm_fpt:WrongInput",
-                          "delta_t needs to be larger than 0.0");
+        args.error("WrongInput", "delta_t needs to be larger than 0");
     if (t_max <= delta_t)
-        mexErrMsgIdAndTxt("ddm_fpt:WrongInput",
-                          "t_max needs to be larger than delta_t");
-    
-    /* Process possible 5th non-string argument */
-    bool weighted_ddm = false;
-    int cur_argin = 4;
-    double k = 0.0;
-    if (nrhs > 4 && !mxIsChar(prhs[4])) {
-        if (!MEX_ARGIN_IS_REAL_DOUBLE(4))
-            mexErrMsgIdAndTxt("ddm_fpt:WrongInput",
-                              "Fifth input argument expected to be a double");
-        k = mxGetScalar(prhs[4]);
-        weighted_ddm = true;
-        ++cur_argin;
-    }
-    
-    /* Process string arguments */
-    bool normalise_mass = false;
-    if (nrhs > cur_argin) {
-        char str_arg[6];
-        /* current only accept 'mnorm' string argument */
-        if (!mxIsChar(prhs[cur_argin]))
-            mexErrMsgIdAndTxt("ddm_fpt:WrongInput",
-                              "String argument expected but not found");
-        if (mxGetString(prhs[cur_argin], str_arg, sizeof(str_arg)) == 1 ||
-            strcmp(str_arg, "mnorm") != 0)
-            mexErrMsgIdAndTxt("ddm_fpt:WrongInput",
-                              "\"mnorm\" string argument expected");
-        /* this needs to be followed by "yes" or "no" */
-        if (nrhs <= cur_argin + 1 || !mxIsChar(prhs[cur_argin + 1]))
-            mexErrMsgIdAndTxt("ddm_fpt:WrongInput",
-                              "String expected after \"mnorm\"");
-        if (mxGetString(prhs[cur_argin + 1], str_arg, sizeof(str_arg)) == 1 ||
-            (strcmp(str_arg, "yes") != 0 && strcmp(str_arg, "no") != 0))
-            mexErrMsgIdAndTxt("ddm_fpt:WrongInput",
-                              "\"yes\" or \"no\" expected after \"mnorm\"");
-        normalise_mass = (strcmp(str_arg, "yes") == 0);
-        
-        /* no arguments allowed after that */
-        if (nrhs > cur_argin + 2)
-            mexErrMsgIdAndTxt("ddm_fpt:WrongInputs",
-                              "Too many input arguments");
-    }
+        args.error("WrongInput", "t_max needs to be larger than delta_t");
+    /* weighted accumulation if a non-string fifth argument k is given */
+    const bool weighted = args.size() > 4 && !args.is_string(4);
+    const double k = weighted ? args.scalar(4, "k") : 0.0;
+    const bool mnorm = args.mnorm(weighted ? 5 : 4);
 
-    /* reserve space for output */
-    int k_max = (int) ceil(t_max / delta_t);
-    plhs[0] = mxCreateDoubleMatrix(1, k_max, mxREAL);
-    plhs[1] = mxCreateDoubleMatrix(1, k_max, mxREAL);
-    ExtArray g1(ExtArray::shared_noowner(mxGetPr(plhs[0])), k_max);
-    ExtArray g2(ExtArray::shared_noowner(mxGetPr(plhs[1])), k_max);
-
-    /* compute fpt pdf */
-    DMBase* dm = nullptr;
-    if (weighted_ddm)
-        dm = DMBase::createw(mu, bound, k, delta_t);
-    else
-        dm = DMBase::create(mu, bound, delta_t);
-    dm->pdfseq(k_max, g1, g2);
-    if (normalise_mass) dm->mnorm(g1, g2);
+    /* compute densities */
+    const int n = static_cast<int>(std::ceil(t_max / delta_t));
+    DMBase* dm = weighted ? DMBase::createw(mu.ext(), bound.ext(), k, delta_t) :
+                            DMBase::create(mu.ext(), bound.ext(), delta_t);
+    mex_compute_pdf(*dm, n, mnorm, plhs[0], plhs[1]);
     delete dm;
 }

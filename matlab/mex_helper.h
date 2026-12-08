@@ -2,14 +2,171 @@
  * Copyright (c) 2016 Jan Drugowitsch
  * All rights reserved.
  * See the file LICENSE for licensing information.
- *   
- * mex_helper.h
+ *
+ * mex_helper.h - argument processing and computations shared by the MEX
+ *                functions.
  **/
 
 #ifndef MEX_HELPER_H
 #define MEX_HELPER_H
 
-#define MEX_ARGIN_IS_REAL_DOUBLE(arg_idx) (mxIsDouble(prhs[arg_idx]) && !mxIsComplex(prhs[arg_idx]) && mxGetN(prhs[arg_idx]) == 1 && mxGetM(prhs[arg_idx]) == 1)
-#define MEX_ARGIN_IS_REAL_VECTOR(arg_idx) (mxIsDouble(prhs[arg_idx]) && !mxIsComplex(prhs[arg_idx]) && ((mxGetN(prhs[arg_idx]) == 1 && mxGetM(prhs[arg_idx]) >= 1) || (mxGetN(prhs[arg_idx]) >= 1 && mxGetM(prhs[arg_idx]) == 1)))
+#include "mex.h"
+
+#include "../src/ddm_fpt_lib.h"
+
+#include <algorithm>
+#include <cstdarg>
+#include <cstdio>
+#include <cstring>
+#include <random>
+
+
+/* vector argument, referencing the data of the MATLAB array */
+struct MexVector {
+    const double* data;
+    int size;
+
+    /* returns the vector as an ExtArray, without copying its data */
+    ExtArray ext() const
+    {
+        return ExtArray(ExtArray::shared_noowner(const_cast<double*>(data)), size);
+    }
+    /* same, but returning last for indices beyond its size */
+    ExtArray ext(double last) const
+    {
+        return ExtArray(ExtArray::shared_noowner(const_cast<double*>(data)), last, size);
+    }
+};
+
+
+/* Processes the input arguments of the MEX function fname. On invalid
+ * arguments, raises errors with identifiers fname:WrongInput (wrong argument
+ * value), fname:WrongInputs (wrong number of arguments), and
+ * fname:WrongOutputs (wrong number of outputs). */
+class MexArgs {
+public:
+    MexArgs(const char* fname, int nrhs, const mxArray* prhs[])
+    : fname_(fname), nrhs_(nrhs), prhs_(prhs) {}
+
+    int size() const { return nrhs_; }
+
+    /* raises the error fname:id with the given printf-style message */
+    void error(const char* id, const char* fmt, ...) const
+    {
+        char full_id[128], msg[512];
+        std::snprintf(full_id, sizeof(full_id), "%s:%s", fname_, id);
+        va_list args;
+        va_start(args, fmt);
+        std::vsnprintf(msg, sizeof(msg), fmt, args);
+        va_end(args);
+        mexErrMsgIdAndTxt(full_id, "%s", msg);
+    }
+
+    /* checks the number of outputs and inputs */
+    void check_counts(int nlhs, int nlhs_expected, int nrhs_min, int nrhs_max) const
+    {
+        if (nlhs != nlhs_expected)
+            error("WrongOutputs", "Wrong number of output arguments");
+        if (nrhs_ < nrhs_min)
+            error("WrongInputs", "Too few input arguments");
+        if (nrhs_ > nrhs_max)
+            error("WrongInputs", "Too many input arguments");
+    }
+
+    /* true if argument i is given and a string */
+    bool is_string(int i) const { return i < nrhs_ && mxIsChar(prhs_[i]); }
+
+    /* returns argument i, which needs to be a non-empty real double vector */
+    MexVector vector(int i, const char* name) const
+    {
+        const mxArray* a = prhs_[i];
+        if (!is_real_double(a) || mxGetNumberOfDimensions(a) != 2 ||
+            std::min(mxGetM(a), mxGetN(a)) != 1)
+            error("WrongInput", "%s expected to be a real double vector", name);
+        MexVector v;
+        v.data = mxGetPr(a);
+        v.size = static_cast<int>(std::max(mxGetM(a), mxGetN(a)));
+        return v;
+    }
+
+    /* returns argument i, which needs to be a real double scalar */
+    double scalar(int i, const char* name) const
+    {
+        const mxArray* a = prhs_[i];
+        if (!is_real_double(a) || mxGetNumberOfElements(a) != 1)
+            error("WrongInput", "%s expected to be a real double scalar", name);
+        return mxGetScalar(a);
+    }
+
+    /* returns argument i, a scalar that is converted to int */
+    int integer(int i, const char* name) const
+    {
+        return static_cast<int>(scalar(i, name));
+    }
+
+    /* processes the optional trailing arguments 'mnorm', 'yes' / 'no',
+     * starting at argument i, and returns true if 'mnorm' is 'yes' */
+    bool mnorm(int i) const
+    {
+        if (i >= nrhs_) return false;
+        char str[6];
+        if (!mxIsChar(prhs_[i]))
+            error("WrongInput", "String argument expected but not found");
+        if (mxGetString(prhs_[i], str, sizeof(str)) != 0 || std::strcmp(str, "mnorm") != 0)
+            error("WrongInput", "\"mnorm\" string argument expected");
+        if (i + 1 >= nrhs_ || !mxIsChar(prhs_[i + 1]))
+            error("WrongInput", "String expected after \"mnorm\"");
+        if (mxGetString(prhs_[i + 1], str, sizeof(str)) != 0 ||
+            (std::strcmp(str, "yes") != 0 && std::strcmp(str, "no") != 0))
+            error("WrongInput", "\"yes\" or \"no\" expected after \"mnorm\"");
+        if (i + 2 < nrhs_)
+            error("WrongInputs", "Too many input arguments");
+        return std::strcmp(str, "yes") == 0;
+    }
+
+private:
+    static bool is_real_double(const mxArray* a)
+    {
+        return mxIsDouble(a) && !mxIsComplex(a) && !mxIsSparse(a);
+    }
+
+    const char* fname_;
+    int nrhs_;
+    const mxArray** prhs_;
+};
+
+
+/* computes the first-passage time densities of dm in n steps into new
+ * 1 x n arrays g1 and g2, normalised if mnorm is true */
+inline void mex_compute_pdf(DMBase& dm, int n, bool mnorm,
+                            mxArray*& g1, mxArray*& g2)
+{
+    g1 = mxCreateDoubleMatrix(1, n, mxREAL);
+    g2 = mxCreateDoubleMatrix(1, n, mxREAL);
+    ExtArray g1_ext(ExtArray::shared_noowner(mxGetPr(g1)), n);
+    ExtArray g2_ext(ExtArray::shared_noowner(mxGetPr(g2)), n);
+    dm.pdfseq(n, g1_ext, g2_ext);
+    if (mnorm) dm.mnorm(g1_ext, g2_ext);
+}
+
+
+/* draws n first-passage times and bounds (true = upper) from dm into new
+ * 1 x n arrays t and b, with a random seed if seed is 0 */
+inline void mex_draw_samples(DMBase& dm, int n, int seed,
+                             mxArray*& t, mxArray*& b)
+{
+    t = mxCreateDoubleMatrix(1, n, mxREAL);
+    b = mxCreateLogicalMatrix(1, n);
+    double* t_data = mxGetPr(t);
+    mxLogical* b_data = mxGetLogicals(b);
+    DMBase::rngeng_t rngeng;
+    if (seed == 0) rngeng.seed(std::random_device()());
+    else rngeng.seed(seed);
+    for (int i = 0; i < n; ++i) {
+        const DMSample s = dm.rand(rngeng);
+        t_data[i] = s.t();
+        b_data[i] = s.upper_bound();
+    }
+}
 
 #endif  // MEX_HELPER_H

@@ -45,137 +45,44 @@
  * 2012-02-28 Jan Drugowitsch   initial release v0.1
  */
 
-#include "mex.h"
-
 #include "mex_helper.h"
-#include "../src/ddm_fpt_lib.h"
 
-#include <string>
-#include <algorithm>
+#include <cmath>
 
 
 /** the gateway function */
 void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
 {
     /* [g1, g2] = ddm_fpt_full(mu, sig2, b_lo, b_up, b_lo_deriv, b_up_deriv,
-                               delta_t, t_max, [leak]) */
-
-    /* Check argument number */
-    if (nlhs != 2) {
-        mexErrMsgIdAndTxt("ddm_fpt_full:WrongOutputs", 
-                          "Wrong number of output arguments");
-    }
-    if (nrhs < 8) {
-        mexErrMsgIdAndTxt("ddm_fpt_full:WrongInputs",
-                          "Too few input arguments");
-    }
-
-    /* Process first 8 arguments */
-    if (!MEX_ARGIN_IS_REAL_VECTOR(0))
-        mexErrMsgIdAndTxt("ddm_fpt_full:WrongInput",
-                          "First input argument expected to be a vector");
-    if (!MEX_ARGIN_IS_REAL_VECTOR(1))
-        mexErrMsgIdAndTxt("ddm_fpt_full:WrongInput",
-                          "Second input argument expected to be a vector");
-    if (!MEX_ARGIN_IS_REAL_VECTOR(2))
-        mexErrMsgIdAndTxt("ddm_fpt_full:WrongInput",
-                          "Third input argument expected to be a vector");
-    if (!MEX_ARGIN_IS_REAL_VECTOR(3))
-        mexErrMsgIdAndTxt("ddm_fpt_full:WrongInput",
-                          "Fourth input argument expected to be a vector");
-    if (!MEX_ARGIN_IS_REAL_VECTOR(4))
-        mexErrMsgIdAndTxt("ddm_fpt_full:WrongInput",
-                          "Fifth input argument expected to be a vector");
-    if (!MEX_ARGIN_IS_REAL_VECTOR(5))
-        mexErrMsgIdAndTxt("ddm_fpt_full:WrongInput",
-                          "Sixth input argument expected to be a vector");
-    if (!MEX_ARGIN_IS_REAL_DOUBLE(6))
-        mexErrMsgIdAndTxt("ddm_fpt_full:WrongInput",
-                          "Seventh input argument expected to be a double");
-    if (!MEX_ARGIN_IS_REAL_DOUBLE(7))
-        mexErrMsgIdAndTxt("ddm_fpt_full:WrongInput",
-                          "Eighth input argument expected to be a double");
-    int mu_size = std::max(mxGetN(prhs[0]), mxGetM(prhs[0]));
-    int sig2_size = std::max(mxGetN(prhs[1]), mxGetM(prhs[1]));
-    int b_lo_size = std::max(mxGetN(prhs[2]), mxGetM(prhs[2]));
-    int b_up_size = std::max(mxGetN(prhs[3]), mxGetM(prhs[3]));
-    int b_lo_deriv_size = std::max(mxGetN(prhs[4]), mxGetM(prhs[4]));
-    int b_up_deriv_size = std::max(mxGetN(prhs[5]), mxGetM(prhs[5]));
-    ExtArray mu(ExtArray::shared_noowner(mxGetPr(prhs[0])), mu_size);
-    ExtArray sig2(ExtArray::shared_noowner(mxGetPr(prhs[1])), sig2_size);
-    ExtArray b_lo(ExtArray::shared_noowner(mxGetPr(prhs[2])), b_lo_size);
-    ExtArray b_up(ExtArray::shared_noowner(mxGetPr(prhs[3])), b_up_size);
-    ExtArray b_lo_deriv(ExtArray::shared_noowner(mxGetPr(prhs[4])), 0.0, b_lo_deriv_size);
-    ExtArray b_up_deriv(ExtArray::shared_noowner(mxGetPr(prhs[5])), 0.0, b_up_deriv_size);
-    double delta_t = mxGetScalar(prhs[6]);
-    double t_max = mxGetScalar(prhs[7]);
+                               delta_t, t_max[, inv_leak][, 'mnorm', 'yes'/'no']) */
+    const MexArgs args("ddm_fpt_full", nrhs, prhs);
+    args.check_counts(nlhs, 2, 8, 11);
+    const MexVector mu = args.vector(0, "mu");
+    const MexVector sig2 = args.vector(1, "sig2");
+    const MexVector b_lo = args.vector(2, "b_lo");
+    const MexVector b_up = args.vector(3, "b_up");
+    const MexVector b_lo_deriv = args.vector(4, "b_lo_deriv");
+    const MexVector b_up_deriv = args.vector(5, "b_up_deriv");
+    const double delta_t = args.scalar(6, "delta_t");
+    const double t_max = args.scalar(7, "t_max");
     if (delta_t <= 0.0)
-        mexErrMsgIdAndTxt("ddm_fpt_full:WrongInput",
-                          "delta_t needs to be larger than 0.0");
+        args.error("WrongInput", "delta_t needs to be larger than 0");
     if (t_max <= delta_t)
-        mexErrMsgIdAndTxt("ddm_fpt_full:WrongInput",
-                          "t_max needs to be larger than delta_t");
+        args.error("WrongInput", "t_max needs to be larger than delta_t");
+    /* leaky integration if a non-string ninth argument inv_leak is given */
+    const bool has_inv_leak = args.size() > 8 && !args.is_string(8);
+    const double inv_leak = has_inv_leak ? args.scalar(8, "inv_leak") : 0.0;
+    if (inv_leak < 0.0)
+        args.error("WrongInput", "inv_leak needs to be non-negative");
+    const bool mnorm = args.mnorm(has_inv_leak ? 9 : 8);
 
-    /* Process possible 9th non-string argument */
-    int cur_argin = 8;
-    bool has_leak = false;
-    double inv_leak = 0.0;
-    if (nrhs > cur_argin && !mxIsChar(prhs[cur_argin])) {
-        if (!MEX_ARGIN_IS_REAL_DOUBLE(cur_argin))
-            mexErrMsgIdAndTxt("ddm_fpt_full:WrongInput",
-                              "Ninth input argument expected to be a double");
-        inv_leak = mxGetScalar(prhs[cur_argin]);
-        if (inv_leak < 0.0)
-            mexErrMsgIdAndTxt("ddm_fpt_full:WrongInput",
-                              "inv_leak needs to be non-negative");
-        has_leak = (inv_leak != 0.0);
-        ++cur_argin;
-    }
-        
-    /* Process string arguments */
-    bool normalise_mass = false;
-    if (nrhs > cur_argin) {
-        char str_arg[6];
-        /* current only accept 'mnorm' string argument */
-        if (!mxIsChar(prhs[cur_argin]))
-            mexErrMsgIdAndTxt("ddm_fpt_full:WrongInput",
-                              "String argument expected but not found");
-        if (mxGetString(prhs[cur_argin], str_arg, sizeof(str_arg)) == 1 ||
-            strcmp(str_arg, "mnorm") != 0)
-            mexErrMsgIdAndTxt("ddm_fpt_full:WrongInput",
-                              "\"mnorm\" string argument expected");
-        /* this needs to be followed by "yes" or "no" */
-        if (nrhs <= cur_argin + 1 || !mxIsChar(prhs[cur_argin + 1]))
-            mexErrMsgIdAndTxt("ddm_fpt_full:WrongInput",
-                              "String expected after \"mnorm\"");
-        if (mxGetString(prhs[cur_argin + 1], str_arg, sizeof(str_arg)) == 1 ||
-            (strcmp(str_arg, "yes") != 0 && strcmp(str_arg, "no") != 0))
-            mexErrMsgIdAndTxt("ddm_fpt_full:WrongInput",
-                              "\"yes\" or \"no\" expected after \"mnorm\"");
-        normalise_mass = (strcmp(str_arg, "yes") == 0);
-        
-        /* no arguments allowed after that */
-        if (nrhs > cur_argin + 2)
-            mexErrMsgIdAndTxt("ddm_fpt_full:WrongInputs",
-                              "Too many input arguments");
-    }
-
-    /* reserve space for output */
-    int n = (int) ceil(t_max / delta_t);
-    plhs[0] = mxCreateDoubleMatrix(1, n, mxREAL);
-    plhs[1] = mxCreateDoubleMatrix(1, n, mxREAL);
-    ExtArray g1(ExtArray::shared_noowner(mxGetPr(plhs[0])), n);
-    ExtArray g2(ExtArray::shared_noowner(mxGetPr(plhs[1])), n);
-    
-    /* compute the pdf's */
-    DMBase* dm = nullptr;
-    if (has_leak)
-        dm = DMBase::create(mu, sig2, b_lo, b_up, b_lo_deriv, b_up_deriv,
-                            delta_t, inv_leak);
-    else
-        dm = DMBase::create(mu, sig2, b_lo, b_up, b_lo_deriv, b_up_deriv,
-                            delta_t);
-    dm->pdfseq(n, g1, g2);
-    if (normalise_mass) dm->mnorm(g1, g2);
+    /* compute densities; bound derivatives are 0 beyond the given vectors */
+    const int n = static_cast<int>(std::ceil(t_max / delta_t));
+    DMBase* dm = inv_leak != 0.0 ?
+        DMBase::create(mu.ext(), sig2.ext(), b_lo.ext(), b_up.ext(),
+                       b_lo_deriv.ext(0.0), b_up_deriv.ext(0.0), delta_t, inv_leak) :
+        DMBase::create(mu.ext(), sig2.ext(), b_lo.ext(), b_up.ext(),
+                       b_lo_deriv.ext(0.0), b_up_deriv.ext(0.0), delta_t);
+    mex_compute_pdf(*dm, n, mnorm, plhs[0], plhs[1]);
     delete dm;
 }
