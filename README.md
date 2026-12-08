@@ -140,9 +140,9 @@ The C++ library tests are in [src/test_ddm_fpt_lib.cpp](src/test_ddm_fpt_lib.cpp
 make -C src test
 ```
 
-The compiler and its flags can be changed by, e.g., `make -C src test CXX=g++ CXXFLAGS="-O2 -std=c++17"`. The tests of the Python module are described in [python/README.md](python/README.md).
+The compiler and its flags can be changed by, e.g., `make -C src test CXX=g++ CXXFLAGS="-O2 -std=c++17"`. The tests of the Python module and of the MATLAB / Octave interface are described in [python/README.md](python/README.md) and [matlab/README.md](matlab/README.md).
 
-Both are run on Linux, macOS, and Windows (Python module only) for every push and pull request, by the GitHub Actions workflow in [.github/workflows/tests.yml](.github/workflows/tests.yml).
+The GitHub Actions workflow in [.github/workflows/tests.yml](.github/workflows/tests.yml) runs these tests for every push and pull request: the C++ tests on Linux and macOS, the Python tests on Linux, macOS, and Windows, and the MATLAB / Octave tests on Linux, with both GNU Octave and MATLAB.
 
 
 References
