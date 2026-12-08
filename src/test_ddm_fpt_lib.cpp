@@ -1,8 +1,7 @@
-#include<iostream>
-#include<memory>
-#include<thread>
-#include<cmath>
-#include<algorithm>
+#include <iostream>
+#include <memory>
+#include <cmath>
+#include <algorithm>
 
 #include "ddm_fpt_lib.h"
 
@@ -16,8 +15,8 @@ double max_pdfseq_diff(DMBase& dm1, DMBase& dm2, int n)
     dm2.pdfseq(n, g21, g22);
     double max_diff = 0.0;
     for (int i = 0; i < n; ++i) {
-        max_diff = std::max(max_diff, fabs(g11[i] - g21[i]));
-        max_diff = std::max(max_diff, fabs(g12[i] - g22[i]));
+        max_diff = std::max(max_diff, std::fabs(g11[i] - g21[i]));
+        max_diff = std::max(max_diff, std::fabs(g12[i] - g22[i]));
     }
     return max_diff;
 }
@@ -27,7 +26,7 @@ void test_pdfseq_diff()
     const double drift = 0.9;
     const double bound = 1.1;
     const double dt = 0.005;
-    const int n = static_cast<int>(ceil(2.0 / dt));
+    const int n = static_cast<int>(std::ceil(2.0 / dt));
 
     DMConstDriftConstBound dmconstsym(drift, bound, dt);
     DMConstDriftConstABound dmconstasym(drift, -bound, bound, dt);
@@ -55,7 +54,7 @@ void test_mnorm()
     const double drift = 0.9;
     const double bound = 1.1;
     const double dt = 0.005;
-    const int n = static_cast<int>(ceil(2.0 / dt));
+    const int n = static_cast<int>(std::ceil(2.0 / dt));
     DMConstDriftConstBound dm(drift, bound, dt);
     ExtArray g1(n), g2(n);
     dm.pdfseq(n, g1, g2);
@@ -104,7 +103,7 @@ void avg_t_bound_asym(DMBase& dm, int n, double& et_up, double& et_lo, double& e
 
 double coth(double x)
 {
-    const double exp2x = exp(2 * x);
+    const double exp2x = std::exp(2 * x);
     return (exp2x + 1) / (exp2x - 1);
 }
 
@@ -132,9 +131,9 @@ void test_rand()
 
     double et, eb, et_up, et_lo;
     std::cout << "-- Testing sampling from diffusion models" << std::endl
-        << "symmeetric case" << std::endl;
-    std::cout << "Expected                <T> = " << bound / drift * tanh(bound * drift) 
-        << ",  <B> = " << 1 / (1 + exp(-2 * drift * bound)) << std::endl;
+        << "symmetric case" << std::endl;
+    std::cout << "Expected                <T> = " << bound / drift * std::tanh(bound * drift) 
+        << ",  <B> = " << 1 / (1 + std::exp(-2 * drift * bound)) << std::endl;
     avg_t_bound_sym(dmconstsym, n, et, eb);
     std::cout << "DMConstDriftConstBound  <T> = " << et << ",  <B> = " << eb << std::endl;
     avg_t_bound_sym(dmconstasym1, n, et, eb);
@@ -152,7 +151,7 @@ void test_rand()
         ",  <T|lo> = " <<
         (bup - blo) / drift * coth((bup - blo) * drift) - bup / drift * coth(bup * drift) << 
         ",  <B> = " <<
-        (exp(-2 * drift * blo) - 1) / (exp(-2 * drift * blo) - exp(-2 * drift * bup)) << std::endl;
+        (std::exp(-2 * drift * blo) - 1) / (std::exp(-2 * drift * blo) - std::exp(-2 * drift * bup)) << std::endl;
 
     avg_t_bound_asym(dmconstasym2, n, et_up, et_lo, eb);
     std::cout << "DMConstDriftConstABound <T|up> = " << et_up << ",  <T|lo> = " << 

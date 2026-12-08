@@ -53,26 +53,27 @@ ExtArray ExtArray::deriv(value_t dt) const
 }
 
 
-FastDMSamplingBase* FastDMSamplingBase::create(FastDMSamplingBase::value_t drift)
-{   
+std::unique_ptr<FastDMSamplingBase> FastDMSamplingBase::create(
+    FastDMSamplingBase::value_t drift)
+{
     if (drift >= 1.0)
-        return new FastDMSamplingInvNorm(drift);
-    else 
-        return new FastDMSamplingNormExp(drift);
+        return std::unique_ptr<FastDMSamplingBase>(new FastDMSamplingInvNorm(drift));
+    else
+        return std::unique_ptr<FastDMSamplingBase>(new FastDMSamplingNormExp(drift));
 }
 
 
-bool FastDMSamplingBase::acceptt(value_t t, value_t zf, value_t c2)
+bool FastDMSamplingBase::acceptt(value_t /* t */, value_t zf, value_t c2)
 {
     assert(c2 > 0.06385320297074884); // log(5/3) / 16, req. for convergence
-    value_t b = exp(-c2);
+    value_t b = std::exp(-c2);
     int twok = 3;
     while (true) {
         if (zf >= b) return false;     // above upper bound
-        b -= twok * exp(-c2 * (twok * twok));
+        b -= twok * std::exp(-c2 * (twok * twok));
         if (zf <= b) return true;      // below lower bound
         twok += 2;
-        b += twok * exp(-c2 * (twok * twok));
+        b += twok * std::exp(-c2 * (twok * twok));
         twok += 2;
     }
 }
@@ -87,15 +88,15 @@ FastDMSamplingBase::value_t FastDMSamplingNormExp::rand(rngeng_t& rngeng)
             // short-time series
             const value_t erfcinvP = erfcinv(P / Cf1s_);
             const value_t t = 1 / (2 * a_ * erfcinvP * erfcinvP);
-            if (acceptt(t, exp(- 0.5/(a_ * t) - sqrtamu_ + 
+            if (acceptt(t, std::exp(- 0.5/(a_ * t) - sqrtamu_ + 
                                mu2_ * t / 2) * unif_dist(rngeng),
                         0.5 / t)) 
                 return t;
         } else {
             // long-time series
-            const value_t t = -log1p(- (P - CF1st_) / Cf1l_ - F1lt_) / fourmu2pi_;
+            const value_t t = -std::log1p(- (P - CF1st_) / Cf1l_ - F1lt_) / fourmu2pi_;
             const value_t pi2t8 = PI * PI * t / 8;
-            if (acceptt(t, exp(-pi2t8) * unif_dist(rngeng), pi2t8)) return t;
+            if (acceptt(t, std::exp(-pi2t8) * unif_dist(rngeng), pi2t8)) return t;
         }
     }
 }
@@ -105,9 +106,9 @@ FastDMSamplingBase::value_t FastDMSamplingNormExp::erfcinv(value_t P)
 {
     // transforming from inv ccdf of standard normal to inv erfc
     if (P <= 1) return -0.7071067811865475 * 
-        rational_invccdf_approx(sqrt(-2.0*log(0.5 * P)));
+        rational_invccdf_approx(std::sqrt(-2.0*std::log(0.5 * P)));
     else return 0.7071067811865475 * 
-        rational_invccdf_approx(sqrt(-2.0*log(1.0-0.5*P)));
+        rational_invccdf_approx(std::sqrt(-2.0*std::log(1.0-0.5*P)));
 }
 
 
@@ -131,11 +132,11 @@ FastDMSamplingBase::value_t FastDMSamplingInvNorm::rand(rngeng_t& rngeng)
         const value_t one2t = 0.5 / t;
         if (t < 2.5) {
             // short-time series
-            if (acceptt(t, exp(-one2t) * unif_dist(rngeng), one2t)) return t;
+            if (acceptt(t, std::exp(-one2t) * unif_dist(rngeng), one2t)) return t;
         } else {
             // long-time series
             constexpr value_t Cl = -0.6773740579341821; // -log(pi/4)-log(2pi)/2;
-            if (acceptt(t, exp(Cl - one2t - 3 / 2 * log(t)) * unif_dist(rngeng), 
+            if (acceptt(t, std::exp(Cl - one2t - 3 / 2 * std::log(t)) * unif_dist(rngeng), 
                         PI * PI * t / 8)) return t;
         }
     }
@@ -149,7 +150,7 @@ FastDMSamplingBase::value_t FastDMSamplingInvNorm::randin(rngeng_t& rngeng,
     std::uniform_real_distribution<double> unif_dist;
     const value_t z = randn(rngeng);
     const value_t y = z * z;
-    const value_t x = mu + (mu2 * y - mu * sqrt((4 * mu + mu2 * y) * y)) / 2;
+    const value_t x = mu + (mu2 * y - mu * std::sqrt((4 * mu + mu2 * y) * y)) / 2;
     return unif_dist(rngeng) <= 1 / (1 + x / mu) ? x : mu2 / x;
 }
 
@@ -158,7 +159,7 @@ DMBase::value_t DMBase::pdfu(value_t t)
 {
     if (t == 0.0) return 0.0;
     const value_t n = t / dt_;
-    const size_t nup = static_cast<int>(ceil(n));
+    const size_t nup = static_cast<int>(std::ceil(n));
     ExtArray g1(nup), g2(nup);
     pdfseq(nup, g1, g2);
     return lininterp(nup == 1 ? 0.0 : g1[nup-2], g1[nup-1], n - nup + 1.0);
@@ -169,7 +170,7 @@ DMBase::value_t DMBase::pdfl(value_t t)
 {
     if (t == 0.0) return 0.0;
     const value_t n = t / dt_;
-    const size_t nup = static_cast<int>(ceil(n));
+    const size_t nup = static_cast<int>(std::ceil(n));
     ExtArray g1(nup), g2(nup);
     pdfseq(nup, g1, g2);
     return lininterp(nup == 1 ? 0.0 : g2[nup-2], g2[nup-1], n - nup + 1.0);
@@ -290,19 +291,19 @@ void DMConstDriftConstBound::pdfseq(size_t n, ExtArray& g1, ExtArray& g2)
 
 
 // fpt_symseries - series expansion for fpt lower density, symmetric bounds
-DMBase::value_t DMConstDriftConstBound::fpt_symseries(value_t t, value_t a,
+DMBase::value_t DMConstDriftConstBound::fpt_symseries(value_t /* t */, value_t a,
                                                       value_t b, value_t tol)
 {
     tol *= b;
-    double f = exp(-a);
+    double f = std::exp(-a);
     int twok = 3;
-    while (1) {
-        double incr = twok * exp(- (twok * twok) * a);
+    while (true) {
+        double incr = twok * std::exp(- (twok * twok) * a);
         f -= incr;
         if (incr < tol)
             return f * b;
         twok += 2;
-        incr = twok * exp(- (twok * twok) * a);
+        incr = twok * std::exp(- (twok * twok) * a);
         f += incr;
         if (incr < tol)
             return f * b;
@@ -316,8 +317,8 @@ DMSample DMConstDriftConstBound::rand(rngeng_t& rngeng)
     compute_dm_consts();
     if (!fpt_sampler_) {
         // initialise sampler at first use
-        const double smu = fabs(dm_consts_->c3());
-        fpt_sampler_.reset(FastDMSamplingBase::create(smu));
+        const double smu = std::fabs(dm_consts_->c3());
+        fpt_sampler_ = FastDMSamplingBase::create(smu);
     }
     // use sampler with time re-scaling for non-unit bounds
     double t = fpt_sampler_->rand(rngeng);
@@ -353,31 +354,28 @@ DMSample DMConstDriftConstABound::rand(rngeng_t& rngeng)
     value_t x = 0.0;
     std::uniform_real_distribution<double> unif_dist;
     while (true) {
-        const double xlo = fabs(x - b_lo_);
-        const double xup = fabs(x - b_up_);
-        if (fabs(xlo - xup) < 1e-20) {
+        const double xlo = std::fabs(x - b_lo_);
+        const double xup = std::fabs(x - b_up_);
+        if (std::fabs(xlo - xup) < 1e-20) {
             // symmetric bounds, diffusion model in [x - xup, x + xup]
             const double mutheta = xup * drift_;
-            FastDMSamplingBase* fpt_sampler = FastDMSamplingBase::create(mutheta);
+            auto fpt_sampler = FastDMSamplingBase::create(mutheta);
             t += xup * xup * fpt_sampler->rand(rngeng);
-            delete fpt_sampler;
-            return DMSample(t, unif_dist(rngeng) < 1 / (1 + exp(-2 * mutheta)));
+            return DMSample(t, unif_dist(rngeng) < 1 / (1 + std::exp(-2 * mutheta)));
         } else if (xlo > xup) {
             // x closer to upper bound, diffusion model in [x - xup, x + xup]
             const double mutheta = xup * drift_;
-            FastDMSamplingBase* fpt_sampler = FastDMSamplingBase::create(mutheta);
+            auto fpt_sampler = FastDMSamplingBase::create(mutheta);
             t += xup * xup * fpt_sampler->rand(rngeng);
-            delete fpt_sampler;
-            if (unif_dist(rngeng) < 1 / (1 + exp(-2 * mutheta)))
+            if (unif_dist(rngeng) < 1 / (1 + std::exp(-2 * mutheta)))
                 return DMSample(t, true);
             x -= xup;
         } else {
             // x closer to lower bound, diffusion model in [x - xlo, x + xlo]
             const double mutheta = xlo * drift_;
-            FastDMSamplingBase* fpt_sampler = FastDMSamplingBase::create(mutheta);
+            auto fpt_sampler = FastDMSamplingBase::create(mutheta);
             t += xlo * xlo * fpt_sampler->rand(rngeng);
-            delete fpt_sampler;
-            if (unif_dist(rngeng) > 1 / (1 + exp(-2 * mutheta)))
+            if (unif_dist(rngeng) > 1 / (1 + std::exp(-2 * mutheta)))
                 return DMSample(t, false);
             x += xlo;
         }
@@ -388,21 +386,21 @@ DMSample DMConstDriftConstABound::rand(rngeng_t& rngeng)
 // series expansion for fpt for short t, Navarro & Fuss (2009), Eq. (6) 
 DMBase::value_t DMConstDriftConstABound::fpt_asymshortt(value_t t, value_t w, value_t tol)
 {
-    const value_t b = pow(t, -1.5) / sqrt(TWOPI);
+    const value_t b = std::pow(t, -1.5) / std::sqrt(TWOPI);
     tol *= b;
     t *= 2;
     size_t k = 1;
-    value_t f = w * exp(-w * w / t);
-    while (1) {
+    value_t f = w * std::exp(-w * w / t);
+    while (true) {
         value_t c = w + 2 * k;
-        value_t incr = c * exp(-c * c / t);
+        value_t incr = c * std::exp(-c * c / t);
         f += incr;
-        if (fabs(incr) < tol)
+        if (std::fabs(incr) < tol)
             return f * b;
         c = w - 2 * k;
-        incr = c * exp(-c * c / t);
+        incr = c * std::exp(-c * c / t);
         f += incr;
-        if (fabs(incr) < tol)
+        if (std::fabs(incr) < tol)
             return f * b;
         k += 1;
     }
@@ -415,11 +413,11 @@ DMBase::value_t DMConstDriftConstABound::fpt_asymlongt(value_t t, value_t w, val
     tol *= PI;
     value_t f = 0.0;
     size_t k = 1;
-    while (1) {
+    while (true) {
         const value_t kpi = k * PI;
-        value_t incr = k * exp(- (kpi * kpi) * t / 2) * sin(kpi * w);
+        value_t incr = k * std::exp(- (kpi * kpi) * t / 2) * std::sin(kpi * w);
         f += incr;
-        if (fabs(incr) < tol)
+        if (std::fabs(incr) < tol)
             return f * PI;
         k += 1;
     }
@@ -442,7 +440,7 @@ void DMConstDriftVarBound::pdfseq(size_t n, ExtArray& g1, ExtArray& g2)
     std::vector<double> norm_sqrt_t(n);
     std::vector<double> norm_t(n);
     for (int j = 0; j < n; ++j) {
-        norm_sqrt_t[j] = 1.0 / sqrt(pi_dt_2 * (j + 1.0));
+        norm_sqrt_t[j] = 1.0 / std::sqrt(pi_dt_2 * (j + 1.0));
         norm_t[j] = 1.0 / (dt_ * (j + 1.0));
     }
 
@@ -453,12 +451,12 @@ void DMConstDriftVarBound::pdfseq(size_t n, ExtArray& g1, ExtArray& g2)
         const double bound_deriv_k1 = bound_deriv[k] - drift_;
         const double bound_deriv_k2 = -bound_deriv[k] - drift_;
         const double cum_drift_k = (k + 1) * drift_dt;
-        const double norm_t_j = norm_t[k];
-        const double norm_sqrt_t_j = norm_sqrt_t[k];
+        const double norm_t_k = norm_t[k];
+        const double norm_sqrt_t_k = norm_sqrt_t[k];
         /* initial values */
-        double g1_k = -norm_sqrt_t_j
-                      * exp(- 0.5 * (bound_k - cum_drift_k) * (bound_k - cum_drift_k) * norm_t_j)
-                      * (bound_deriv_k1 - (bound_k - cum_drift_k) * norm_t_j);
+        double g1_k = -norm_sqrt_t_k
+                      * std::exp(- 0.5 * (bound_k - cum_drift_k) * (bound_k - cum_drift_k) * norm_t_k)
+                      * (bound_deriv_k1 - (bound_k - cum_drift_k) * norm_t_k);
         /* relation to previous values */
         for (int j = 0; j < k; ++j) {
             /* reducing array access + pre-compute values */
@@ -470,14 +468,14 @@ void DMConstDriftVarBound::pdfseq(size_t n, ExtArray& g1, ExtArray& g2)
             const double norm_sqrt_t_j = norm_sqrt_t[k - j - 1];
             /* add values */
             g1_k += dt_ * norm_sqrt_t_j
-                    * (g1[j] * exp(- 0.5 * diff1 * diff1 * norm_t_j)
+                    * (g1[j] * std::exp(- 0.5 * diff1 * diff1 * norm_t_j)
                        * (bound_deriv_k1 - diff1 * norm_t_j)
-                       + g2[j] * exp(- 0.5 * diff2 * diff2 * norm_t_j)
+                       + g2[j] * std::exp(- 0.5 * diff2 * diff2 * norm_t_j)
                        * (bound_deriv_k2 - diff2 * norm_t_j));
         }
         /* avoid negative densities that could appear due to numerical instab. */
         g1[k] = std::max(g1_k, 0.0);
-        g2[k] = std::max(g1_k * exp(drift_2 * bound_k), 0.0);
+        g2[k] = std::max(g1_k * std::exp(drift_2 * bound_k), 0.0);
     }
 }
 
@@ -499,7 +497,7 @@ void DMVarDriftVarBound::pdfseq(size_t n, ExtArray& g1, ExtArray& g2)
     std::vector<double> norm_sqrt_t(n);
     std::vector<double> norm_t(n);
     for (int j = 0; j < n; ++j) {
-        norm_sqrt_t[j] = 1.0 / sqrt(pi_dt_2 * (j + 1.0));
+        norm_sqrt_t[j] = 1.0 / std::sqrt(pi_dt_2 * (j + 1.0));
         norm_t[j] = 1.0 / (dt_ * (j + 1.0));
     }
 
@@ -510,15 +508,15 @@ void DMVarDriftVarBound::pdfseq(size_t n, ExtArray& g1, ExtArray& g2)
         const double bound_deriv_k1 = bound_deriv[k] - drift_[k];
         const double bound_deriv_k2 = -bound_deriv[k] - drift_[k];
         const double cum_drift_k = cum_drift[k];
-        const double norm_t_j = norm_t[k];
-        const double norm_sqrt_t_j = norm_sqrt_t[k];
+        const double norm_t_k = norm_t[k];
+        const double norm_sqrt_t_k = norm_sqrt_t[k];
         /* initial values */
-        double g1_k = -norm_sqrt_t_j
-                      * exp(- 0.5 * (bound_k - cum_drift_k) * (bound_k - cum_drift_k) * norm_t_j)
-                      * (bound_deriv_k1 - (bound_k - cum_drift_k) * norm_t_j);
-        double g2_k = norm_sqrt_t_j
-                      * exp(- 0.5 * (-bound_k - cum_drift_k) * (-bound_k - cum_drift_k) * norm_t_j)
-                      * (bound_deriv_k2 - (-bound_k - cum_drift_k) * norm_t_j);
+        double g1_k = -norm_sqrt_t_k
+                      * std::exp(- 0.5 * (bound_k - cum_drift_k) * (bound_k - cum_drift_k) * norm_t_k)
+                      * (bound_deriv_k1 - (bound_k - cum_drift_k) * norm_t_k);
+        double g2_k = norm_sqrt_t_k
+                      * std::exp(- 0.5 * (-bound_k - cum_drift_k) * (-bound_k - cum_drift_k) * norm_t_k)
+                      * (bound_deriv_k2 - (-bound_k - cum_drift_k) * norm_t_k);
         /* relation to previous values */
         for (int j = 0; j < k; ++j) {
             /* reducing array access + pre-compute values */
@@ -530,16 +528,16 @@ void DMVarDriftVarBound::pdfseq(size_t n, ExtArray& g1, ExtArray& g2)
             const double norm_sqrt_t_j = norm_sqrt_t[k - j - 1];
             /* add values */
             g1_k += dt_ * norm_sqrt_t_j
-                    * (g1[j] * exp(- 0.5 * diff11 * diff11 * norm_t_j)
+                    * (g1[j] * std::exp(- 0.5 * diff11 * diff11 * norm_t_j)
                        * (bound_deriv_k1 - diff11 * norm_t_j)
-                       + g2[j] * exp(- 0.5 * diff12 * diff12 * norm_t_j)
+                       + g2[j] * std::exp(- 0.5 * diff12 * diff12 * norm_t_j)
                        * (bound_deriv_k1 - diff12 * norm_t_j));
             const double diff21 = -bound_k - bound_j - cum_drift_k_j;
             const double diff22 = -bound_k + bound_j - cum_drift_k_j;
             g2_k -= dt_ * norm_sqrt_t_j
-                    * (g1[j] * exp(- 0.5 * diff21 * diff21 * norm_t_j)
+                    * (g1[j] * std::exp(- 0.5 * diff21 * diff21 * norm_t_j)
                        * (bound_deriv_k2 - diff21 * norm_t_j)
-                       + g2[j] * exp(- 0.5 * diff22 * diff22 * norm_t_j)
+                       + g2[j] * std::exp(- 0.5 * diff22 * diff22 * norm_t_j)
                        * (bound_deriv_k2 - diff22 * norm_t_j));
         }
         /* avoid negative densities that could appear due to numerical instab. */
@@ -576,30 +574,30 @@ void DMWVarDriftVarBound::pdfseq(size_t n, ExtArray& g1, ExtArray& g2)
         const double bound_deriv_i = bound_deriv[i];
 
         /* initial values */
-        const double diff1 = bound_i - k_ * A_i;
-        const double sqrt_A_i = sqrt(TWOPI * A_i);
+        const double diff_i = bound_i - k_ * A_i;
+        const double sqrt_A_i = std::sqrt(TWOPI * A_i);
         const double tmp = bound_deriv_i - bound_i / A_i * a2_i;
-        double g1_i = - exp(-0.5 * diff1 * diff1 / A_i) / sqrt_A_i * tmp;
+        double g1_i = - std::exp(-0.5 * diff_i * diff_i / A_i) / sqrt_A_i * tmp;
 
         /* relation to previous values */
         for (int j = 0; j < i; ++j) {
             /* reduce array access and pre-compute values */
             const double bound_j = bound_[j];
             const double A_diff = A_i - A[j];
-            const double sqrt_A_diff = sqrt(TWOPI * A_diff);
+            const double sqrt_A_diff = std::sqrt(TWOPI * A_diff);
             const double diff1 = bound_i - bound_j;
             const double diff2 = bound_i + bound_j;
             const double diff1_A = diff1 - k_ * A_diff;
             const double diff2_A = diff2 - k_ * A_diff;
             g1_i += dt_ / sqrt_A_diff * (
-                        g1[j] * exp(-0.5 * diff1_A * diff1_A / A_diff) 
+                        g1[j] * std::exp(-0.5 * diff1_A * diff1_A / A_diff) 
                         * (bound_deriv_i - a2_i * diff1 / A_diff)
-                      + g2[j] * exp(-0.5 * diff2_A * diff2_A / A_diff)
+                      + g2[j] * std::exp(-0.5 * diff2_A * diff2_A / A_diff)
                         * (bound_deriv_i - a2_i * diff2 / A_diff));
         }
         /* avoid negative densities that could appear due to numerical instab. */
         g1[i] = std::max(g1_i, 0.0);
-        g2[i] = std::max(g1_i * exp(k_2 * bound_i), 0.0);
+        g2[i] = std::max(g1_i * std::exp(k_2 * bound_i), 0.0);
     }
 }
 
@@ -626,7 +624,7 @@ void DMGeneralDeriv::pdfseq(size_t n, ExtArray& g1, ExtArray& g2)
     assert(n > 0);
     
     /* precompute some constants and cumulatives */
-    const double sqrt_2_pi = 1 / sqrt(2 * PI);
+    const double sqrt_2_pi = 1 / std::sqrt(2 * PI);
     const double dt_sqrt_2_pi = dt_ * sqrt_2_pi;
     auto cum_drift = drift_.cumsum(dt_, n);
     auto cum_sig2 = sig2_.cumsum(dt_, n);
@@ -639,24 +637,24 @@ void DMGeneralDeriv::pdfseq(size_t n, ExtArray& g1, ExtArray& g2)
         const double b_lo_k = b_lo_[k];
         const double cum_drift_k = cum_drift[k];
         const double cum_sig2_k = cum_sig2[k];
-        const double sqrt_cum_sig2_k = sqrt(cum_sig2_k);
+        const double sqrt_cum_sig2_k = std::sqrt(cum_sig2_k);
         const double b_up_deriv_k = b_up_deriv_[k] - drift_[k];
         const double b_lo_deriv_k = b_lo_deriv_[k] - drift_[k];
         
         /* initial values */
         double g1_k = -sqrt_2_pi / sqrt_cum_sig2_k * 
-                      exp(-0.5 * (b_up_k - cum_drift_k) * (b_up_k - cum_drift_k) / 
+                      std::exp(-0.5 * (b_up_k - cum_drift_k) * (b_up_k - cum_drift_k) / 
                           cum_sig2_k) *
                       (b_up_deriv_k - sig2_k * (b_up_k - cum_drift_k) / cum_sig2_k);
         double g2_k = sqrt_2_pi / sqrt_cum_sig2_k *
-                      exp(-0.5 * (b_lo_k - cum_drift_k) * (b_lo_k - cum_drift_k) /
+                      std::exp(-0.5 * (b_lo_k - cum_drift_k) * (b_lo_k - cum_drift_k) /
                           cum_sig2_k) *
                       (b_lo_deriv_k - sig2_k * (b_lo_k - cum_drift_k) / cum_sig2_k);
         /* relation to previous values */
         for (int j = 0; j < k; ++j) {
             /* reducing array access + pre-compute values */
             const double cum_sig2_diff_j = cum_sig2_k - cum_sig2[j];
-            const double sqrt_cum_sig2_diff_j = sqrt(cum_sig2_diff_j);
+            const double sqrt_cum_sig2_diff_j = std::sqrt(cum_sig2_diff_j);
             const double cum_drift_diff_j = cum_drift[j] - cum_drift_k;
             const double b_up_k_up_j_diff = b_up_k - b_up_[j] + cum_drift_diff_j;
             const double b_up_k_lo_j_diff = b_up_k - b_lo_[j] + cum_drift_diff_j;
@@ -664,20 +662,20 @@ void DMGeneralDeriv::pdfseq(size_t n, ExtArray& g1, ExtArray& g2)
             const double b_lo_k_lo_j_diff = b_lo_k - b_lo_[j] + cum_drift_diff_j;
             /* add values */
             g1_k += dt_sqrt_2_pi / sqrt_cum_sig2_diff_j *
-                    (g1[j] * exp(-0.5 * b_up_k_up_j_diff * b_up_k_up_j_diff / 
+                    (g1[j] * std::exp(-0.5 * b_up_k_up_j_diff * b_up_k_up_j_diff / 
                                  cum_sig2_diff_j) *
                      (b_up_deriv_k - 
                       sig2_k * b_up_k_up_j_diff / cum_sig2_diff_j) +
-                     g2[j] * exp(-0.5 * b_up_k_lo_j_diff * b_up_k_lo_j_diff /
+                     g2[j] * std::exp(-0.5 * b_up_k_lo_j_diff * b_up_k_lo_j_diff /
                                  cum_sig2_diff_j) *
                      (b_up_deriv_k - 
                       sig2_k * b_up_k_lo_j_diff / cum_sig2_diff_j));
             g2_k -= dt_sqrt_2_pi / sqrt_cum_sig2_diff_j *
-                    (g1[j] * exp(-0.5 * b_lo_k_up_j_diff * b_lo_k_up_j_diff /
+                    (g1[j] * std::exp(-0.5 * b_lo_k_up_j_diff * b_lo_k_up_j_diff /
                                  cum_sig2_diff_j) *
                      (b_lo_deriv_k -
                       sig2_k * b_lo_k_up_j_diff / cum_sig2_diff_j) +
-                     g2[j] * exp(-0.5 * b_lo_k_lo_j_diff * b_lo_k_lo_j_diff /
+                     g2[j] * std::exp(-0.5 * b_lo_k_lo_j_diff * b_lo_k_lo_j_diff /
                                  cum_sig2_diff_j) *
                      (b_lo_deriv_k -
                       sig2_k * b_lo_k_lo_j_diff / cum_sig2_diff_j));
@@ -692,11 +690,11 @@ void DMGeneralDeriv::pdfseq(size_t n, ExtArray& g1, ExtArray& g2)
 DMSample DMGeneralDeriv::rand(rngeng_t& rngeng)
 {
     std::normal_distribution<value_t> randn;
-    value_t x = drift(0) * dt_ + sqrt_dt_ * sqrt(sig2(0)) * randn(rngeng);
+    value_t x = drift(0) * dt_ + sqrt_dt_ * std::sqrt(sig2(0)) * randn(rngeng);
     size_t n = 1;
     int cb = crossed_bounds(x, 1);
     while (!cb) {
-        x += drift(n) * dt_ + sqrt_dt_ * sqrt(sig2(n)) * randn(rngeng);
+        x += drift(n) * dt_ + sqrt_dt_ * std::sqrt(sig2(n)) * randn(rngeng);
         n += 1;
         cb = crossed_bounds(x, n);
     }
@@ -709,10 +707,10 @@ void DMGeneralLeakDeriv::pdfseq(size_t n, ExtArray& g1, ExtArray& g2)
     assert(n > 0);
     
     /* precompute some constants */
-    const double sqrt_2_pi = 1 / sqrt(2 * PI);
+    const double sqrt_2_pi = 1 / std::sqrt(2 * PI);
     const double dt_sqrt_2_pi = dt_ * sqrt_2_pi;
-    const double exp_leak = exp(- dt_ * invleak_);
-    const double exp2_leak = exp(- 2 * dt_ * invleak_);
+    const double exp_leak = std::exp(- dt_ * invleak_);
+    const double exp2_leak = std::exp(- 2 * dt_ * invleak_);
     
     /* cumulative mu and sig2, and discount (leak) */
     std::vector<double> cum_drift(n);
@@ -737,7 +735,7 @@ void DMGeneralLeakDeriv::pdfseq(size_t n, ExtArray& g1, ExtArray& g2)
      *           disc2[k - j - 1] = exp(- 2 invleak dt (k - j))
      * such that half of disc can be used to compute disc2 */
     std::vector<double> disc2(n);
-    int k = (int) floor(((double) (n - 1)) / 2);
+    int k = (n - 1) / 2;  // n > 0, such that integer division equals floor
     for (int j = 0; j <= k; ++j)
         disc2[j] = disc[2 * j + 1];
     curr_disc = disc2[k];
@@ -754,17 +752,17 @@ void DMGeneralLeakDeriv::pdfseq(size_t n, ExtArray& g1, ExtArray& g2)
         const double b_lo_k = b_lo_[k];
         const double cum_drift_k = cum_drift[k];
         const double cum_sig2_k = cum_sig2[k];
-        const double sqrt_cum_sig2_k = sqrt(cum_sig2_k);
+        const double sqrt_cum_sig2_k = std::sqrt(cum_sig2_k);
         const double b_up_deriv_k = b_up_deriv_[k] + invleak_ * b_up_k - drift_[k];
         const double b_lo_deriv_k = b_lo_deriv_[k] + invleak_ * b_lo_k - drift_[k];
         
         /* initial values */
         double g1_k = -sqrt_2_pi / sqrt_cum_sig2_k * 
-                      exp(-0.5 * (b_up_k - cum_drift_k) * (b_up_k - cum_drift_k) / 
+                      std::exp(-0.5 * (b_up_k - cum_drift_k) * (b_up_k - cum_drift_k) / 
                           cum_sig2_k) *
                       (b_up_deriv_k - sig2_k * (b_up_k - cum_drift_k) / cum_sig2_k);
         double g2_k = sqrt_2_pi / sqrt_cum_sig2_k *
-                      exp(-0.5 * (b_lo_k - cum_drift_k) * (b_lo_k - cum_drift_k) /
+                      std::exp(-0.5 * (b_lo_k - cum_drift_k) * (b_lo_k - cum_drift_k) /
                           cum_sig2_k) *
                       (b_lo_deriv_k - sig2_k * (b_lo_k - cum_drift_k) / cum_sig2_k);
         /* relation to previous values */
@@ -772,7 +770,7 @@ void DMGeneralLeakDeriv::pdfseq(size_t n, ExtArray& g1, ExtArray& g2)
             /* reducing array access + pre-compute values */
             const double disc_j = disc[k - j - 1];
             const double cum_sig2_diff_j = cum_sig2_k - disc2[k - j - 1] * cum_sig2[j];
-            const double sqrt_cum_sig2_diff_j = sqrt(cum_sig2_diff_j);
+            const double sqrt_cum_sig2_diff_j = std::sqrt(cum_sig2_diff_j);
             const double cum_drift_diff_j = disc_j * cum_drift[j] - cum_drift_k;
             const double b_up_k_up_j_diff = b_up_k - disc_j * b_up_[j] + cum_drift_diff_j;
             const double b_up_k_lo_j_diff = b_up_k - disc_j * b_lo_[j] + cum_drift_diff_j;
@@ -780,20 +778,20 @@ void DMGeneralLeakDeriv::pdfseq(size_t n, ExtArray& g1, ExtArray& g2)
             const double b_lo_k_lo_j_diff = b_lo_k - disc_j * b_lo_[j] + cum_drift_diff_j;
             /* add values */
             g1_k += dt_sqrt_2_pi / sqrt_cum_sig2_diff_j *
-                    (g1[j] * exp(-0.5 * b_up_k_up_j_diff * b_up_k_up_j_diff / 
+                    (g1[j] * std::exp(-0.5 * b_up_k_up_j_diff * b_up_k_up_j_diff / 
                                  cum_sig2_diff_j) *
                      (b_up_deriv_k - 
                       sig2_k * b_up_k_up_j_diff / cum_sig2_diff_j) +
-                     g2[j] * exp(-0.5 * b_up_k_lo_j_diff * b_up_k_lo_j_diff /
+                     g2[j] * std::exp(-0.5 * b_up_k_lo_j_diff * b_up_k_lo_j_diff /
                                  cum_sig2_diff_j) *
                      (b_up_deriv_k - 
                       sig2_k * b_up_k_lo_j_diff / cum_sig2_diff_j));
             g2_k -= dt_sqrt_2_pi / sqrt_cum_sig2_diff_j *
-                    (g1[j] * exp(-0.5 * b_lo_k_up_j_diff * b_lo_k_up_j_diff /
+                    (g1[j] * std::exp(-0.5 * b_lo_k_up_j_diff * b_lo_k_up_j_diff /
                                  cum_sig2_diff_j) *
                      (b_lo_deriv_k -
                       sig2_k * b_lo_k_up_j_diff / cum_sig2_diff_j) +
-                     g2[j] * exp(-0.5 * b_lo_k_lo_j_diff * b_lo_k_lo_j_diff /
+                     g2[j] * std::exp(-0.5 * b_lo_k_lo_j_diff * b_lo_k_lo_j_diff /
                                  cum_sig2_diff_j) *
                      (b_lo_deriv_k -
                       sig2_k * b_lo_k_lo_j_diff / cum_sig2_diff_j));
@@ -809,11 +807,11 @@ DMSample DMGeneralLeakDeriv::rand(rngeng_t& rngeng)
 {
     // dx = (- x(t)/tau(t) + mu(t)) dt + sig(t) dW
     std::normal_distribution<value_t> randn;
-    value_t x = drift(0) * dt_ + sqrt_dt_ * sqrt(sig2(0)) * randn(rngeng);
+    value_t x = drift(0) * dt_ + sqrt_dt_ * std::sqrt(sig2(0)) * randn(rngeng);
     size_t n = 1;
     int cb = crossed_bounds(x, 1);
     while (!cb) {
-        x += (drift(n) - invleak_ * x) * dt_ + sqrt_dt_ * sqrt(sig2(n)) * randn(rngeng);
+        x += (drift(n) - invleak_ * x) * dt_ + sqrt_dt_ * std::sqrt(sig2(n)) * randn(rngeng);
         n += 1;
         cb = crossed_bounds(x, n);
     }

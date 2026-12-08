@@ -6,15 +6,15 @@
  * ddm_ftp_lib.h
  **/
 
-#ifndef _DDM_FPT_LIB_H_
-#define _DDM_FPT_LIB_H_
+#ifndef DDM_FPT_LIB_H
+#define DDM_FPT_LIB_H
 
-#include<cstring>
-#include<cmath>
-#include<algorithm>
-#include<memory>
-#include<limits>
-#include<random>
+#include <cstring>
+#include <cmath>
+#include <algorithm>
+#include <memory>
+#include <limits>
+#include <random>
 
 typedef std::mt19937 dm_rngeng_t;
 typedef double dm_value_t;
@@ -43,7 +43,7 @@ public:
 
     // turns value_t array into shared_ptr<value_t> without ownership
     static data_t shared_noowner(value_t* x)
-    { return data_t(x, [](value_t* p) { }); }
+    { return data_t(x, [](value_t*) { }); }
 
     // returns constant array at x
     static ExtArray const_array(value_t x)
@@ -91,11 +91,11 @@ public:
     typedef dm_value_t value_t;
     typedef dm_rngeng_t rngeng_t;
 
-    virtual ~FastDMSamplingBase() { }
+    virtual ~FastDMSamplingBase() = default;
 
     virtual value_t rand(rngeng_t& rngeng) = 0;
 
-    static FastDMSamplingBase* create(value_t drift);
+    static std::unique_ptr<FastDMSamplingBase> create(value_t drift);
 
 protected:
     static constexpr double PI = 3.14159265358979323846;
@@ -109,18 +109,18 @@ class FastDMSamplingNormExp : public FastDMSamplingBase {
 public:
     FastDMSamplingNormExp(value_t drift)
     : mu2_(drift * drift)
-    {  const value_t t = 0.12 + exp(- fabs(drift) / 3) / 2;
-       a_ = (3 + sqrt(9 + 4 * mu2_)) / 6;
-       sqrtamu_ = sqrt((a_ - 1) * mu2_ / a_);
+    {  const value_t t = 0.12 + std::exp(- std::fabs(drift) / 3) / 2;
+       a_ = (3 + std::sqrt(9 + 4 * mu2_)) / 6;
+       sqrtamu_ = std::sqrt((a_ - 1) * mu2_ / a_);
        fourmu2pi_ = (4 * mu2_ + PI * PI) / 8;
-       Cf1s_ = sqrt(a_) * exp(-sqrtamu_);
+       Cf1s_ = std::sqrt(a_) * std::exp(-sqrtamu_);
        Cf1l_ = PI / (4 * fourmu2pi_);
-       CF1st_ = Cf1s_ * erfc(1 / sqrt(2 * a_ * t));
-       F1lt_ = - expm1(-t * fourmu2pi_);
+       CF1st_ = Cf1s_ * std::erfc(1 / std::sqrt(2 * a_ * t));
+       F1lt_ = - std::expm1(-t * fourmu2pi_);
        F1inf_ = CF1st_ + Cf1l_ * (1 - F1lt_);
     }
 
-    virtual value_t rand(rngeng_t& rngeng);
+    value_t rand(rngeng_t& rngeng) override;
 
 private:
     value_t mu2_, a_, sqrtamu_, fourmu2pi_;
@@ -136,9 +136,9 @@ private:
 class FastDMSamplingInvNorm : public FastDMSamplingBase {
 public:
     FastDMSamplingInvNorm(value_t drift)
-    : invabsmu_(1 / fabs(drift)), invmu2_(1 / (drift * drift)) {}
+    : invabsmu_(1 / std::fabs(drift)), invmu2_(1 / (drift * drift)) {}
 
-    virtual value_t rand(rngeng_t& rngeng);
+    value_t rand(rngeng_t& rngeng) override;
 private:
     value_t invabsmu_, invmu2_;
 
@@ -171,13 +171,13 @@ public:
     typedef dm_rngeng_t rngeng_t;
 
     DMBase(value_t dt)
-    : dt_(dt), sqrt_dt_(sqrt(dt)) { }
+    : dt_(dt), sqrt_dt_(std::sqrt(dt)) { }
 
-    virtual ~DMBase() {}
+    virtual ~DMBase() = default;
 
     // getters
     value_t dt() const                         { return dt_; }
-    virtual value_t sig2(size_t n) const       { return 1.0; }
+    virtual value_t sig2(size_t) const         { return 1.0; }
     virtual value_t drift(size_t n) const = 0;
     virtual value_t b_lo(size_t n) const = 0;
     virtual value_t b_up(size_t n) const = 0;
@@ -238,8 +238,8 @@ protected:
 
     // choose between two series expansions, from Navarro & Fuss (2009), Eq. (13)
     static bool useshorttseries(value_t t, value_t tol)
-    { return (2.0 + sqrt(-2 * t * log(2 * tol * sqrt(TWOPI * t))) < 
-             sqrt(- 2 * log(PI * t * tol) / (t * PISQR))) ? 1 : 0; }
+    { return (2.0 + std::sqrt(-2 * t * std::log(2 * tol * std::sqrt(TWOPI * t))) < 
+             std::sqrt(- 2 * std::log(PI * t * tol) / (t * PISQR))); }
 };
 
 
@@ -249,22 +249,20 @@ public:
     DMConstDriftConstBound(value_t drift, value_t bound, value_t dt)
     : DMConstBase(dt), drift_(drift), bound_(bound), fpt_sampler_(), dm_consts_() {}
 
-    virtual ~DMConstDriftConstBound() {}
+    value_t drift(size_t) const override  { return drift_; }
+    value_t b_lo(size_t) const override   { return -bound_; }
+    value_t b_up(size_t) const override   { return bound_; }
 
-    virtual value_t drift(size_t n) const  { return drift_; }
-    virtual value_t b_lo(size_t n) const   { return -bound_; }
-    virtual value_t b_up(size_t n) const   { return bound_; }
-
-    virtual void pdfseq(size_t n, ExtArray& g1, ExtArray& g2);
-    virtual value_t pdfu(value_t t)
+    void pdfseq(size_t n, ExtArray& g1, ExtArray& g2) override;
+    value_t pdfu(value_t t) override
     { compute_dm_consts(); 
       return fpt_symup(t, dm_consts_->c1(), dm_consts_->c2(), dm_consts_->c3()); }
-    virtual value_t pdfl(value_t t)
+    value_t pdfl(value_t t) override
     { compute_dm_consts(); 
       return dm_consts_->c4() * 
              fpt_symup(t, dm_consts_->c1(), dm_consts_->c2(), dm_consts_->c3()); }
 
-    virtual DMSample rand(rngeng_t& rngeng);
+    DMSample rand(rngeng_t& rngeng) override;
 
 private:
     value_t drift_;
@@ -276,7 +274,7 @@ private:
         DMConsts(value_t drift, value_t bound)
         : c1_(4 * bound * bound), c2_(drift * drift / 2),
           c3_(drift * bound)
-        { c4_ = exp(-2 * c3_);  c5_ = 1 / (1 + exp(-2 * c3_)); }
+        { c4_ = std::exp(-2 * c3_);  c5_ = 1 / (1 + std::exp(-2 * c3_)); }
         value_t c1() const { return c1_; }
         value_t c2() const { return c2_; }
         value_t c3() const { return c3_; }
@@ -299,7 +297,7 @@ private:
      * The density at the lower bound is exp(-2 mu bound) times the upper density
      **/
     static value_t fpt_symup(value_t t, value_t c1, value_t c2, value_t c3)
-    { return exp(c3 - c2 * t) / c1 * fpt_symfastseries(t / c1, SERIES_ACC); }
+    { return std::exp(c3 - c2 * t) / c1 * fpt_symfastseries(t / c1, SERIES_ACC); }
     /** fpt_symfastseries - fpt lower density, mu=0, bounds {0,1}, starting at 0.5
      * The function chooses between the faster of two series expansions, depending
      * on the given t. It returns the lower bound density at t.
@@ -307,7 +305,7 @@ private:
     static value_t fpt_symfastseries(value_t t, value_t tol)
     { if (t == 0.0) return 0.0;
       return useshorttseries(t, tol) ?
-             fpt_symseries(t, 1 / (8 * t), 1 / sqrt(8 * PI * pow(t, 3)), tol) :
+             fpt_symseries(t, 1 / (8 * t), 1 / std::sqrt(8 * PI * std::pow(t, 3)), tol) :
              fpt_symseries(t, t * PISQR / 2, PI, tol); }
 
     static value_t fpt_symseries(value_t t, value_t a, value_t b, value_t tol);
@@ -320,23 +318,21 @@ public:
     DMConstDriftConstABound(value_t drift, value_t b_lo, value_t b_up, value_t dt)
     : DMConstBase(dt), drift_(drift), b_up_(b_up), b_lo_(b_lo), pdf_consts_() {}
 
-    virtual ~DMConstDriftConstABound() {}
+    value_t drift(size_t) const override  { return drift_; }
+    value_t b_lo(size_t) const override   { return b_lo_; }
+    value_t b_up(size_t) const override   { return b_up_; }
 
-    virtual value_t drift(size_t n) const  { return drift_; }
-    virtual value_t b_lo(size_t n) const   { return b_lo_; }
-    virtual value_t b_up(size_t n) const   { return b_up_; }
-
-    virtual void pdfseq(size_t n, ExtArray& g1, ExtArray& g2);
-    virtual value_t pdfu(value_t t)
+    void pdfseq(size_t n, ExtArray& g1, ExtArray& g2) override;
+    value_t pdfu(value_t t) override
     { compute_pdf_consts();
       return fpt_asymup(t, pdf_consts_->c1(), pdf_consts_->c2(), 
                         pdf_consts_->c3(), pdf_consts_->w()); }
-    virtual value_t pdfl(value_t t)
+    value_t pdfl(value_t t) override
     { compute_pdf_consts();
       return fpt_asymlo(t, pdf_consts_->c1(), pdf_consts_->c2(), 
                         pdf_consts_->c4(), pdf_consts_->w()); }
 
-    virtual DMSample rand(rngeng_t& rngeng);
+    DMSample rand(rngeng_t& rngeng) override;
 
 private:
     value_t drift_;
@@ -372,14 +368,14 @@ private:
      * where mu = drift, bu and bl are upper and lower bounds.
      **/
     static value_t fpt_asymup(value_t t, value_t c1, value_t c2, value_t c3, value_t w)
-    { return exp(c3 - c2 * t) / c1 * fpt_asymfastseries(t / c1, 1 - w, SERIES_ACC); }
+    { return std::exp(c3 - c2 * t) / c1 * fpt_asymfastseries(t / c1, 1 - w, SERIES_ACC); }
 
     /** fpt_asymlo - fpt for lower bound, for const drift/bounds
      * The required arguments are as for fpt_asymup, except c4, which is
      * c4 = mu * bl
      **/
     static value_t fpt_asymlo(value_t t, value_t c1, value_t c2, value_t c4, value_t w)
-    { return exp(c4 - c2 * t) / c1 * fpt_asymfastseries(t / c1, w, SERIES_ACC); }
+    { return std::exp(c4 - c2 * t) / c1 * fpt_asymfastseries(t / c1, w, SERIES_ACC); }
     /** fpt_asymfastseries - fpt lower density, mu=0, bounds {0,1}, starting at w
      * The function chooses between the faster of two series expansions, depending
      * on the given t. It returns the lower bound density at t.
@@ -400,13 +396,11 @@ public:
     DMConstDriftVarBound(value_t drift, const ExtArray& bound, value_t dt)
     : DMBase(dt), drift_(drift), bound_(bound) {}
 
-    virtual ~DMConstDriftVarBound() {}
+    value_t drift(size_t) const override  { return drift_; }
+    value_t b_lo(size_t n) const override   { return -bound_[n]; }
+    value_t b_up(size_t n) const override   { return bound_[n]; }
 
-    virtual value_t drift(size_t n) const  { return drift_; }
-    virtual value_t b_lo(size_t n) const   { return -bound_[n]; }
-    virtual value_t b_up(size_t n) const   { return bound_[n]; }
-
-    virtual void pdfseq(size_t n, ExtArray& g1, ExtArray& g2);
+    void pdfseq(size_t n, ExtArray& g1, ExtArray& g2) override;
 
 private:
     value_t drift_;
@@ -420,13 +414,11 @@ public:
     DMVarDriftVarBound(const ExtArray& drift, const ExtArray& bound, value_t dt)
     : DMBase(dt), drift_(drift), bound_(bound) {}
 
-    virtual ~DMVarDriftVarBound() {}
+    value_t drift(size_t n) const override  { return drift_[n]; }
+    value_t b_lo(size_t n) const override   { return -bound_[n]; }
+    value_t b_up(size_t n) const override   { return bound_[n]; }
 
-    virtual value_t drift(size_t n) const  { return drift_[n]; }
-    virtual value_t b_lo(size_t n) const   { return -bound_[n]; }
-    virtual value_t b_up(size_t n) const   { return bound_[n]; }
-
-    virtual void pdfseq(size_t n, ExtArray& g1, ExtArray& g2);
+    void pdfseq(size_t n, ExtArray& g1, ExtArray& g2) override;
 
 private:
     ExtArray drift_, bound_;
@@ -440,15 +432,13 @@ public:
                         value_t k, value_t dt)
     : DMBase(dt), drift_(drift), bound_(bound), k_(k) {}
 
-    virtual ~DMWVarDriftVarBound() {}
+    value_t drift(size_t n) const override  { return drift_[n]; }
+    value_t b_lo(size_t n) const override   { return -bound_[n]; }
+    value_t b_up(size_t n) const override   { return bound_[n]; }
 
-    virtual value_t drift(size_t n) const  { return drift_[n]; }
-    virtual value_t b_lo(size_t n) const   { return -bound_[n]; }
-    virtual value_t b_up(size_t n) const   { return bound_[n]; }
+    void pdfseq(size_t n, ExtArray& g1, ExtArray& g2) override;
 
-    virtual void pdfseq(size_t n, ExtArray& g1, ExtArray& g2);
-
-    virtual DMSample rand(rngeng_t& rngeng);
+    DMSample rand(rngeng_t& rngeng) override;
 
 private:
     ExtArray drift_, bound_;
@@ -467,16 +457,14 @@ public:
     : DMBase(dt), drift_(drift), sig2_(sig2), b_lo_(b_lo), b_up_(b_up),
       b_lo_deriv_(b_lo_deriv), b_up_deriv_(b_up_deriv) {}
 
-    virtual ~DMGeneralDeriv() {}
+    value_t sig2(size_t n) const override   { return sig2_[n]; }
+    value_t drift(size_t n) const override  { return drift_[n]; }
+    value_t b_lo(size_t n) const override   { return b_lo_[n]; }
+    value_t b_up(size_t n) const override   { return b_up_[n]; }
 
-    virtual value_t sig2(size_t n) const   { return sig2_[n]; }
-    virtual value_t drift(size_t n) const  { return drift_[n]; }
-    virtual value_t b_lo(size_t n) const   { return b_lo_[n]; }
-    virtual value_t b_up(size_t n) const   { return b_up_[n]; }
+    void pdfseq(size_t n, ExtArray& g1, ExtArray& g2) override;
 
-    virtual void pdfseq(size_t n, ExtArray& g1, ExtArray& g2);
-
-    virtual DMSample rand(rngeng_t& rngeng);
+    DMSample rand(rngeng_t& rngeng) override;
 
 private:
     ExtArray drift_, sig2_, b_lo_, b_up_, b_lo_deriv_, b_up_deriv_;
@@ -494,16 +482,14 @@ public:
     : DMBase(dt), drift_(drift), sig2_(sig2), b_lo_(b_lo), b_up_(b_up),
       b_lo_deriv_(b_lo_deriv), b_up_deriv_(b_up_deriv), invleak_(invleak) {}
 
-    virtual ~DMGeneralLeakDeriv() {}
+    value_t sig2(size_t n) const override   { return sig2_[n]; }
+    value_t drift(size_t n) const override  { return drift_[n]; }
+    value_t b_lo(size_t n) const override   { return b_lo_[n]; }
+    value_t b_up(size_t n) const override   { return b_up_[n]; }
 
-    virtual value_t sig2(size_t n) const   { return sig2_[n]; }
-    virtual value_t drift(size_t n) const  { return drift_[n]; }
-    virtual value_t b_lo(size_t n) const   { return b_lo_[n]; }
-    virtual value_t b_up(size_t n) const   { return b_up_[n]; }
+    void pdfseq(size_t n, ExtArray& g1, ExtArray& g2) override;
 
-    virtual void pdfseq(size_t n, ExtArray& g1, ExtArray& g2);
-
-    virtual DMSample rand(rngeng_t& rngeng);
+    DMSample rand(rngeng_t& rngeng) override;
 
 private:
     ExtArray drift_, sig2_, b_lo_, b_up_, b_lo_deriv_, b_up_deriv_;
@@ -511,4 +497,4 @@ private:
 };
 
 
-#endif
+#endif  // DDM_FPT_LIB_H
