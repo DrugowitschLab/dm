@@ -73,6 +73,8 @@ The returned `t` and `b` are NumPy arrays of size `n` and of type float and bool
 
 performs the same sampling as `rand_sym()`, only for asymmetric bounds `b_lo` and `b_up`, with `b_lo[0] < 0 < b_up[0]`. If `mu`, `b_lo` and `b_up` are all constant, fast exact sampling is used.
 
+See [ddmmodule_example.py](ddmmodule_example.py) for an example that compares the results of these functions with analytical values.
+
 ### Errors and threads
 
 Invalid arguments raise a `TypeError` or `ValueError`. All functions release the global interpreter lock (GIL) while computing, such that they can be called concurrently from multiple threads.

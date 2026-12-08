@@ -9,6 +9,8 @@ in more detail by its C++ tests in src/.
 
 import importlib.metadata
 import inspect
+import pathlib
+import subprocess
 import sys
 import sysconfig
 import threading
@@ -535,3 +537,18 @@ def test_gil_released_during_computation():
         iterations += 1
     worker.join()
     assert iterations > 1000
+
+
+# ---------------------------------------------------------------------------
+# Example script
+# ---------------------------------------------------------------------------
+
+EXAMPLE = pathlib.Path(__file__).parents[1] / "ddmmodule_example.py"
+
+
+@pytest.mark.skipif(not EXAMPLE.exists(), reason="example script not found")
+def test_example_script_runs(tmp_path):
+    result = subprocess.run([sys.executable, "-I", str(EXAMPLE)], cwd=tmp_path,
+                            capture_output=True, text=True, timeout=300)
+    assert result.returncode == 0, result.stderr
+    assert "fpt_full()" in result.stdout and "rand_asym()" in result.stdout
