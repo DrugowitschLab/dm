@@ -75,7 +75,7 @@ DMBase* dm = DMBase::create(const ExtArray& drift, const ExtArray& sig2,
                             const ExtArray& b_lo_deriv, const ExtArray& b_up_deriv,
                             double dt[, double invleak]);
 ```
-In the above, `drift` is the vector of drifts, `sig2` the vector of diffusion variances *sig^2(t)*, `b_lo` the vector specifying the lower boundary *theta_l(t)*, `b_up` the vector specifying the upper boundary *theta_u(t)*, `b_lo_deriv` the vector of time-derivatives of the lower boundary *theta_l'(t)*, and `b_up_deriv` the vector of time-derivatives of the upper boundary *theta_u'(t)*. `dt` again specifies the time-step of the associated vectors. The optional `invleak` specifies the inverse leak time constant *1/tau*. If it is not given (or infinite), the model does not leak. Otherwise, the slower class supporting leaky integration is used, even for `invleak = 0`.
+In the above, `drift` is the vector of drifts, `sig2` the vector of diffusion variances *sig^2(t)*, `b_lo` the vector specifying the lower boundary *theta_l(t)*, `b_up` the vector specifying the upper boundary *theta_u(t)*, `b_lo_deriv` the vector of time-derivatives of the lower boundary *theta_l'(t)*, and `b_up_deriv` the vector of time-derivatives of the upper boundary *theta_u'(t)*. `dt` again specifies the time-step of the associated vectors. The optional `invleak` specifies the inverse leak time constant *1/tau*. If it is not given, or 0, the model does not leak. For compatibility with earlier versions, an infinite `invleak` also results in no leak.
 
 For weighted integration, use
 ```C++

@@ -207,9 +207,10 @@ public:
     // factory functions, returning a new model that the caller owns (e.g., by
     // wrapping it in std::unique_ptr). The drift and bounds are given in steps
     // of dt, starting at t = 0. In createw, drift gives the weights a(t), and k
-    // scales the drift. If invleak is not given (or infinite), the model is
-    // a perfect integrator without leak. Otherwise, it is a leaky integrator
-    // with inverse leak time constant invleak, even if invleak = 0.
+    // scales the drift. invleak is the inverse leak time constant, where
+    // invleak = 0 (the default) results in a perfect integrator without leak.
+    // For compatibility with earlier versions, an infinite invleak also
+    // results in no leak.
     static DMBase* create(const ExtArray& drift, const ExtArray& bound,
                           value_t dt);
     static DMBase* createw(const ExtArray& drift, const ExtArray& bound,
@@ -218,7 +219,7 @@ public:
                           const ExtArray& b_lo, const ExtArray& b_up,
                           const ExtArray& b_lo_deriv, const ExtArray& b_up_deriv,
                           value_t dt,
-                          value_t invleak = std::numeric_limits<value_t>::infinity());
+                          value_t invleak = 0.0);
 
 protected:
     static constexpr double PI = 3.14159265358979323846;

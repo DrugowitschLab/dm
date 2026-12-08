@@ -5,6 +5,7 @@
 #include <string>
 #include <vector>
 #include <functional>
+#include <limits>
 
 #include "ddm_fpt_lib.h"
 
@@ -378,6 +379,17 @@ void test_factory()
           dynamic_cast<DMGeneralLeakDeriv*>(dm.get()) != nullptr);
     DMGeneralLeakDeriv dm_l(mu, c1, mb, b, c0, c0, 0.5, dt);
     check("  and matches direct construction", max_pdfseq_diff(*dm, dm_l, n) == 0.0);
+    dm.reset(DMBase::create(mu_var, c1, b_lo, b, c0, c0, dt, 0.0));
+    check("create(..., invleak = 0) -> DMGeneralDeriv",
+          dynamic_cast<DMGeneralDeriv*>(dm.get()) != nullptr);
+    check("  and matches direct construction", max_pdfseq_diff(*dm, dm_g, n) == 0.0);
+    dm.reset(DMBase::create(mu, c1, mb, b, c0, c0, dt, 0.0));
+    check("create(const drift, unit sig2, const sym. bounds, invleak = 0) -> DMConstDriftConstBound",
+          dynamic_cast<DMConstDriftConstBound*>(dm.get()) != nullptr);
+    dm.reset(DMBase::create(mu, c1, mb, b, c0, c0, dt,
+                            std::numeric_limits<double>::infinity()));
+    check("create(..., infinite invleak) -> DMConstDriftConstBound",
+          dynamic_cast<DMConstDriftConstBound*>(dm.get()) != nullptr);
 }
 
 
