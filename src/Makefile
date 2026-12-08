@@ -1,23 +1,25 @@
-CC=clang++
-CCFLAGS=-std=c++11 -Wall
-OBJS=test_ddm_fpt_lib.o ddm_fpt_lib.o
+# Builds and runs the test program of the diffusion model library.
+#
+# The compiler and flags can be overridden on the command line, e.g.
+#   make CXX=clang++ CXXFLAGS="-std=c++17 -O3"
 
-default: all
-all: test_ddm_fpt_lib
-clean: clean_ddm_fpt_lib clean_test_ddm_fpt_lib
-.PHONY: clean
+CXXFLAGS ?= -std=c++11 -O2 -Wall -Wextra
 
-ddm_fpt_lib.o: ddm_fpt_lib.cpp ddm_fpt_lib.h
-	$(CC) $(CCFLAGS) -c ddm_fpt_lib.cpp -o $@
+TEST = test_ddm_fpt_lib
+OBJS = test_ddm_fpt_lib.o ddm_fpt_lib.o
 
-test_ddm_fpt_lib.o: test_ddm_fpt_lib.cpp ddm_fpt_lib.h
-	$(CC) $(CCFLAGS) -c test_ddm_fpt_lib.cpp -o $@
+.PHONY: all test clean
 
-test_ddm_fpt_lib: test_ddm_fpt_lib.o ddm_fpt_lib.o
-	$(CC) $(CCFLAGS) test_ddm_fpt_lib.o ddm_fpt_lib.o -o $@
+all: $(TEST)
 
-clean_ddm_fpt_lib:
-	rm -rf ddm_fpt_lib.o
+test: $(TEST)
+	./$(TEST)
 
-clean_test_ddm_fpt_lib:
-	rm -rf test_ddm_fpt_lib.o
+$(TEST): $(OBJS)
+	$(CXX) $(CXXFLAGS) $(LDFLAGS) $(OBJS) -o $@
+
+%.o: %.cpp ddm_fpt_lib.h
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -c $< -o $@
+
+clean:
+	rm -f $(OBJS) $(TEST)
