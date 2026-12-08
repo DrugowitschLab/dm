@@ -45,8 +45,7 @@ ExtArray ExtArray::deriv(value_t dt) const
         x[0] = (data_.get()[1] - data_.get()[0]) / dt;
         for (size_t i = 1; i < data_size_-1; ++i)
             x[i] = (data_.get()[i + 1] - data_.get()[i - 1]) / dt2;
-        if (data_size_ >= 3)
-            x[data_size_ - 1] = (last_ - data_.get()[data_size_ - 2]) / dt2;
+        x[data_size_ - 1] = (last_ - data_.get()[data_size_ - 2]) / dt2;
         x[data_size_] = (last_ - data_.get()[data_size_-1]) / dt;
         return ExtArray(shared_owner(x), 0.0, data_size_ + 1);
     }
