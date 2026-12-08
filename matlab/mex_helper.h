@@ -53,7 +53,8 @@ struct MexVector {
 /* Processes the input arguments of the MEX function fname. On invalid
  * arguments, raises errors with identifiers fname:WrongInput (wrong argument
  * value), fname:WrongInputs (wrong number of arguments), and
- * fname:WrongOutputs (wrong number of outputs). */
+ * fname:WrongOutputs (too many outputs). run() raises fname:Failed if the
+ * computation fails. */
 class MexArgs {
 public:
     MexArgs(const char* fname, int nrhs, const mxArray* prhs[])

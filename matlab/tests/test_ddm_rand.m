@@ -22,7 +22,7 @@ end
 
 
 function sym_constant_vs_exact
-% includes drift * bound >= 1, which uses a different sampler
+% includes |drift| * bound >= 1, which uses a different sampler
 mus = [0.3, 0.8, 1.5, -1.5];
 for i = 1:numel(mus)
     [t, b] = ddm_rand_sym(mus(i), 1.1, 1e-3, 20000, i);

@@ -33,7 +33,8 @@ plot(ts, -g2, 'k-', 'LineWidth', 1);
 
 % linear time-varying bound, constant drift
 bound = 1 - 0.25 * t_par;
-% same as (up to discretisation errors), with bound derivatives -0.25,
+% same as (up to discretisation errors), with derivatives 0.25 and -0.25 of
+% the lower and upper bound,
 % [g1, g2] = ddm_fpt_full(1, 1, -bound, bound, 0.25 * ones(size(bound)), ...
 %                         -0.25 * ones(size(bound)), delta_t, t_max);
 [g1, g2] = ddm_fpt(1, bound, delta_t, t_max);

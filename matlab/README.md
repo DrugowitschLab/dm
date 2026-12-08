@@ -15,7 +15,7 @@ The interface consists of the following MEX functions:
 
 `ddm_rand_full`: samples first-passage times and bounds from diffusion models with asymmetric bounds and time-varying diffusion variance, optionally with leaky integration. See [ddm_rand_full.m](ddm_rand_full.m) for usage information.
 
-The `.m` files only document the functions, which need to be compiled before use (see below). Time-varying parameters, such as drifts and bounds, are given as vectors in steps of `delta_t`, starting at time 0. If they are shorter than required, their last element is repeated, such that scalars specify constant parameters. All parameters can be of any real numeric type, and must only contain finite values. Invalid arguments raise errors with identifiers `<function name>:WrongInput`, `<function name>:WrongInputs` (wrong number of inputs), or `<function name>:WrongOutputs` (too many outputs). Errors in the computation itself, such as the library running out of memory, raise errors with identifier `<function name>:Failed`.
+The `.m` files only document the functions, which need to be compiled before use (see below). Time-varying parameters, such as drifts and bounds, are given as vectors in steps of `delta_t`, starting at time 0. If they are shorter than required, their last element is repeated, such that scalars specify constant parameters. The only exceptions are the bound derivatives of `ddm_fpt_full`, which are assumed to be 0 beyond the given vectors. All parameters can be of any real numeric type, and must only contain finite values. All functions return two row vectors, but can also be called with fewer outputs. Invalid arguments raise errors with identifiers `<function name>:WrongInput`, `<function name>:WrongInputs` (wrong number of inputs), or `<function name>:WrongOutputs` (too many outputs). Errors in the computation itself, such as the library running out of memory, raise errors with identifier `<function name>:Failed`.
 
 See [ddm_fpt_example.m](ddm_fpt_example.m) for an example that uses these functions.
 
@@ -47,13 +47,15 @@ The tests in [tests/](tests/) are run by calling
 run_tests
 ```
 
-at the MATLAB prompt in the [tests/](tests/) folder, after compiling the MEX functions. `run_tests` raises an error if any of the tests fail. The tests are run with both GNU Octave and MATLAB on Linux for every push and pull request, by the GitHub Actions workflow in [../.github/workflows/tests.yml](../.github/workflows/tests.yml).
+at the MATLAB prompt in the [tests/](tests/) folder (or in any folder, if [tests/](tests/) is on the MATLAB path), after compiling the MEX functions. `run_tests` raises an error if any of the tests fail. The tests are run with both GNU Octave and MATLAB on Linux for every push and pull request, by the GitHub Actions workflow in [../.github/workflows/tests.yml](../.github/workflows/tests.yml).
 
 
 GNU Octave
 ----------
 
-The MEX functions can also be compiled, tested, and used with [GNU Octave](https://octave.org), which implements the MATLAB MEX interface. On macOS, Octave can be installed with [Homebrew](https://brew.sh) by `brew install octave` (on Linux, use the distribution's `octave` package, which on Debian/Ubuntu also requires `octave-dev`, called `liboctave-dev` in older releases). Compiling requires an Octave version that supports the `-R2018a` option of `mex`. The functions have been tested with Octave 11.3 on macOS, and are tested with the Octave version of the current Ubuntu LTS release by the automated tests. Then, call `build_mex` and `run_tests` at the Octave prompt as described above, or call
+The MEX functions can also be compiled, tested, and used with [GNU Octave](https://octave.org), which implements the MATLAB MEX interface. On macOS, Octave can be installed with [Homebrew](https://brew.sh) by `brew install octave` (on Linux, use the distribution's `octave` package, which on Debian/Ubuntu also requires `octave-dev`, called `liboctave-dev` in older releases). Compiling requires an Octave version that supports the `-R2018a` option of `mex`. The functions have been tested with Octave 11.3 on macOS, and are tested with the Octave version of the current Ubuntu LTS release by the automated tests.
+
+To compile and test the MEX functions with Octave, call `build_mex` and `run_tests` at the Octave prompt as described above, or call
 
 ```Shell
 octave --eval "build_mex"
