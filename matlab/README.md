@@ -1,14 +1,24 @@
-**Note:** starting with version 1.1.0, the MATLAB interface has only been tested with [GNU Octave](https://octave.org), not with MATLAB itself (see [Testing with GNU Octave](#testing-with-gnu-octave)).
+MATLAB / Octave interface
+=========================
 
-The provided MATLAB MEX functions are
+**Note:** starting with version 1.1.0, the MATLAB interface has only been tested with [GNU Octave](https://octave.org), not with MATLAB itself (see [GNU Octave](#gnu-octave)).
 
-`ddm_fpt`: computed the first-passage time density for symmetric bounds. See [ddm_fpt.m](ddm_fpt.m) for usage information.
+The interface consists of the following MEX functions:
 
-`ddm_fpt_full`: computes the first-passage time density for arbitrary bounds. See [ddm_fpt_full.m](ddm_fpt.m) for usage information.
+`ddm_fpt`: computes the first-passage time densities for symmetric bounds, optionally with weighted accumulation. See [ddm_fpt.m](ddm_fpt.m) for usage information.
 
-`ddm_rand_sym`: samples first-passage time and boundary from diffusion models with symmetric bounds. See [ddm_rand_sym.m](ddm_rand_sym.m) for usage information.
+`ddm_fpt_full`: computes the first-passage time densities for asymmetric bounds and time-varying diffusion variance, optionally with leaky integration. See [ddm_fpt_full.m](ddm_fpt_full.m) for usage information.
 
-`ddm_rand_asym`: samples first-passage time and boundary from diffusion models with asymmetric bounds. See [ddm_rand_asym.m](ddm_rand_asym.m) for usage information.
+`ddm_rand_sym`: samples first-passage times and bounds from diffusion models with symmetric bounds. See [ddm_rand_sym.m](ddm_rand_sym.m) for usage information.
+
+`ddm_rand_asym`: samples first-passage times and bounds from diffusion models with asymmetric bounds. See [ddm_rand_asym.m](ddm_rand_asym.m) for usage information.
+
+`ddm_rand_full`: samples first-passage times and bounds from diffusion models with asymmetric bounds and time-varying diffusion variance, optionally with leaky integration. See [ddm_rand_full.m](ddm_rand_full.m) for usage information.
+
+The `.m` files only document the functions, which need to be compiled before use (see below). Time-varying parameters, such as drifts and bounds, are given as vectors in steps of `delta_t`, starting at time 0. If they are shorter than required, their last element is repeated, such that scalars specify constant parameters. All parameters can be of any real numeric type, and must only contain finite values. Invalid arguments raise errors with identifiers `<function name>:WrongInput`, `<function name>:WrongInputs` (wrong number of inputs), or `<function name>:WrongOutputs` (too many outputs). Errors in the computation itself, such as running out of memory, raise errors with identifier `<function name>:Failed`.
+
+See [ddm_fpt_example.m](ddm_fpt_example.m) for an example that uses these functions.
+
 
 Compiling
 ---------
