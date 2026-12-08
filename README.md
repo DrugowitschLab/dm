@@ -1,6 +1,8 @@
 dm
 ==
 
+[![tests](https://github.com/jdrugo/dm/actions/workflows/tests.yml/badge.svg)](https://github.com/jdrugo/dm/actions/workflows/tests.yml)
+
 Diffusion model first passage time distribution and sampling library in C++11, with Python and MATLAB interface.
 
 **Note:** this library is about *drift-diffusion models* (DDMs) of decision making, as used in psychology, neuroscience, and economics to model choices and reaction times. It is unrelated to the diffusion models used in generative AI (e.g., for image generation).
@@ -126,7 +128,21 @@ The factory functions creates an instance of one of the following classes:
 Interfaces
 ----------
 
-See [matlab/README.md](matlab/README.md) and [python/README.md](python/README.md) for a description of the corresponding interface.
+See [matlab/README.md](matlab/README.md) and [python/README.md](python/README.md) for a description of the corresponding interface. The Python module can be installed by `pip install git+https://github.com/jdrugo/dm`.
+
+
+Testing
+-------
+
+The C++ library tests are in [src/test_ddm_fpt_lib.cpp](src/test_ddm_fpt_lib.cpp). To build and run them, call
+
+```Shell
+make -C src test
+```
+
+The compiler and its flags can be changed by, e.g., `make -C src test CXX=g++ CXXFLAGS="-O2 -std=c++17"`. The tests of the Python module are described in [python/README.md](python/README.md).
+
+Both are run on Linux, macOS, and Windows (Python module only) for every push and pull request, by the GitHub Actions workflow in [.github/workflows/tests.yml](.github/workflows/tests.yml).
 
 
 References
