@@ -81,7 +81,7 @@ void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
     double delta_t = mxGetScalar(prhs[3]);
     int n = (int) mxGetScalar(prhs[4]);
     int rngseed = 0;
-    if (nrhs == 5)
+    if (nrhs == 6)
         rngseed = (int) mxGetScalar(prhs[5]);
     if (delta_t <= 0.0)
         mexErrMsgIdAndTxt("ddm_fpt:WrongInput",
