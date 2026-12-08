@@ -33,10 +33,7 @@ void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
     /* draw samples */
     mex_draw_samples(args, [&] {
         const ExtArray zero = ExtArray::const_array(0.0);
-        return inv_leak != 0.0 ?
-            DMBase::create(mu.ext(), sig2.ext(), b_lo.ext(), b_up.ext(),
-                           zero, zero, delta_t, inv_leak) :
-            DMBase::create(mu.ext(), sig2.ext(), b_lo.ext(), b_up.ext(),
-                           zero, zero, delta_t);
+        return DMBase::create(mu.ext(), sig2.ext(), b_lo.ext(), b_up.ext(),
+                              zero, zero, delta_t, inv_leak);
     }, n, seed, nlhs, plhs);
 }

@@ -333,11 +333,9 @@ static PyObject* ddmmod_fpt_full(PyObject* /* self */, PyObject* args, PyObject*
     OutputArrays g(n_max, NPY_DOUBLE, NPY_DOUBLE);
     if (!g) return NULL;
     if (!run_without_gil([&] {
-            std::unique_ptr<DMBase> dm(inv_leak > 0.0 ?
+            std::unique_ptr<DMBase> dm(
                 DMBase::create(mu.ext(), sig2.ext(), b_lo.ext(), b_up.ext(),
-                               b_lo_deriv.ext(), b_up_deriv.ext(), dt, inv_leak) :
-                DMBase::create(mu.ext(), sig2.ext(), b_lo.ext(), b_up.ext(),
-                               b_lo_deriv.ext(), b_up_deriv.ext(), dt));
+                               b_lo_deriv.ext(), b_up_deriv.ext(), dt, inv_leak));
             compute_pdf(*dm, n_max, mnorm, g.data1(), g.data2());
         }))
         return NULL;
