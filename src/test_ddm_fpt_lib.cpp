@@ -578,6 +578,31 @@ void test_mnorm()
     check_close("total mass after normalisation", (h1sum + h2sum) * dt, 1.0, 1e-12);
     check_close("upper bound mass ratio preserved", h1sum / (h1sum + h2sum),
                 1.0 / 1.4, 1e-12);
+
+    // excess mass (here 1.5) is removed without causing negative values
+    ExtArray e1 = make_array({150.0, 50.0, 0.01});
+    ExtArray e2 = make_array({100.0, -5.0, 0.002});
+    const double e1sum_before = 200.01, e2sum_before = 100.002;
+    dm.mnorm(e1, e2);
+    double e1sum = 0.0, e2sum = 0.0;
+    nonneg = true;
+    for (int i = 0; i < 3; ++i) {
+        e1sum += e1[i];
+        e2sum += e2[i];
+        nonneg = nonneg && e1[i] >= 0.0 && e2[i] >= 0.0;
+    }
+    std::cout << "excess mass" << std::endl;
+    check("no negative values", nonneg);
+    check_close("total mass after normalisation", (e1sum + e2sum) * dt, 1.0, 1e-12);
+    check_close("upper bound mass ratio preserved", e1sum / (e1sum + e2sum),
+                e1sum_before / (e1sum_before + e2sum_before), 1e-12);
+    // excess mass with an all-zero density
+    ExtArray z1 = make_array({300.0, 10.0});
+    ExtArray z2 = make_array({0.0, -1.0});
+    dm.mnorm(z1, z2);
+    check("excess mass with zero g2: g2 remains 0, total mass 1",
+          z2[0] == 0.0 && z2[1] == 0.0 &&
+          std::fabs((z1[0] + z1[1]) * dt - 1.0) < 1e-12);
 }
 
 

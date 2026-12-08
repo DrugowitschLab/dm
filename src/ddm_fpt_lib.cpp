@@ -204,10 +204,23 @@ void DMBase::mnorm(ExtArray& g1, ExtArray& g2) const
         else g2_sum += g2[i];
     }
     
-    /* adjust last elements accoring to ratio */
-    double p = g1_sum / (g1_sum + g2_sum);
-    g1[n - 1] += p / dt_ - g1_sum;
-    g2[n - 1] += (1 - p) / dt_ - g2_sum;
+    /* target sums, preserving the ratio between g1 and g2 */
+    const double p = g1_sum / (g1_sum + g2_sum);
+    const double g1_target = p / dt_;
+    const double g2_target = (1 - p) / dt_;
+    if (g1_sum + g2_sum <= 1 / dt_) {
+        /* add missing mass to last elements */
+        g1[n - 1] += g1_target - g1_sum;
+        g2[n - 1] += g2_target - g2_sum;
+    } else {
+        /* remove excess mass by scaling both by the same factor, as
+         * subtracting it from the last elements could make them negative */
+        const double scale = 1 / (dt_ * (g1_sum + g2_sum));
+        for (size_t i = 0; i < n; ++i) {
+            g1[i] *= scale;
+            g2[i] *= scale;
+        }
+    }
 }
 
 

@@ -37,8 +37,8 @@ function [g1, g2] = ddm_fpt_full(mu, sig2, b_lo, b_up, b_lo_deriv, b_up_deriv, .
 %
 % Causes both g1 and g2 to be normalised such that the densities integrate
 % to 1. The normalisation is performed by adding all missing mass to the
-% last element of g1 / g2, such that the proportion of the mass in g1 and
-% g2 remains unchanged. This is useful if there is some significant portion
+% last element of g1 / g2, or by scaling g1 and g2 if there is excess mass,
+% such that the proportion of the mass in g1 and g2 remains unchanged. This is useful if there is some significant portion
 % of the mass expected to occur after t_max. By default, 'mnorm' is set to
 % 'no'.
 %
