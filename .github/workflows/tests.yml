@@ -108,7 +108,7 @@ jobs:
       - name: Install Octave
         run: |
           sudo apt-get update
-          sudo apt-get install -y octave liboctave-dev xvfb
+          sudo apt-get install -y octave octave-dev xvfb
           octave --version | head -1
       - name: Build MEX functions
         working-directory: matlab
