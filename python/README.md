@@ -24,22 +24,12 @@ The module supports free-threaded Python builds (3.13t and later, tested with 3.
 
 Note that this module is unrelated to [PyDDM](https://github.com/mwshinn/PyDDM), which some of its versions also import as `ddm`.
 
-Testing
--------
-
-The tests in [tests/](tests/) use [pytest](https://pytest.org). To run them, install the module with its test dependencies, and call `pytest` in the repository root:
-
-```Shell
-pip install .[test]
-pytest
-```
-
 Usage
 -----
 
-The module provides the following functions, which are also documented in their docstrings (e.g., `help(ddm.fpt)`). All arguments can be given by position or by keyword.
+The module provides the following functions, which are also documented in their docstrings (e.g., `help(ddm.fpt)`). All arguments can be given by position or by keyword. For a short example, see [Quick start](../README.md#quick-start) in the main README.
 
-Time-varying parameters, such as drifts and bounds, are given in steps of `dt`, starting at time 0. They can be scalars or 1D array-likes, such as NumPy arrays, lists, or tuples, of real numbers (of any type that NumPy can convert to `float64`). If they are shorter than required, their last element is repeated. Thus, a scalar or single-element array specifies a constant parameter. Parameters must not be empty, and must only contain finite values (no NaN or infinity).
+Time-varying parameters, such as drifts and bounds, are given in steps of `dt`, starting at time 0. They can be scalars or 1D array-likes, such as NumPy arrays, lists, or tuples, of real numbers (of any type that NumPy can convert to `float64`). If they are shorter than required, their last element is repeated. Thus, a scalar or single-element array specifies a constant parameter. Parameters must not be empty, and must only contain finite values (no NaN or infinity). See [Models and conventions](../README.md#models-and-conventions) in the main README for the underlying diffusion models, and for how to choose `dt` for accurate densities and samples.
 
 ```Python
 (g1, g2) = ddm.fpt(mu, bound, dt, tmax, mnorm=False)
@@ -83,3 +73,13 @@ See [ddmmodule_example.py](ddmmodule_example.py) for an example that compares th
 ### Errors and threads
 
 Invalid arguments raise a `TypeError` or `ValueError`, or an `OverflowError` for integers that are too large, such as `n` or `seed` of 2**31 or larger. If the computation itself fails, a `MemoryError` or `RuntimeError` is raised. All functions release the GIL while computing, such that they can run concurrently in multiple threads.
+
+Testing
+-------
+
+The tests in [tests/](tests/) use [pytest](https://pytest.org). To run them, install the module with its test dependencies, and call `pytest` in the repository root:
+
+```Shell
+pip install .[test]
+pytest
+```

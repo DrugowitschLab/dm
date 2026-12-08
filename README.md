@@ -9,14 +9,120 @@ A C++11 library that computes first-passage time densities of drift-diffusion mo
 
 *No guarantee is provided for the correctness of the implementation.*
 
-The code is licensed under the New BSD License (see [LICENSE](LICENSE)).
+The code is licensed under the New BSD License (see [LICENSE](LICENSE)). If you use it in published work, please cite it (see [Citing](#citing)).
 
-Content
--------
 
-The library provides classes and methods, written in C++11, that on one hand compute the first-passage time densities of diffusion models with two absorbing boundaries, and on the other hand draw first-passage time and boundary samples. Each specialised class is derived from the abstract class `DMBase`, and is optimised to compute these densities and draw samples for a particular type of diffusion model. The library supports leaky/weighted integration, time-varying drift rates, and time-varying symmetric or asymmetric boundaries.
+Installation and interfaces
+---------------------------
 
-In addition to the C++11 library, Python and MATLAB / Octave interfaces are provided. Both choose the most efficient library class for the given parameters.
+**Python:** install the module `ddm` with
+
+```Shell
+pip install git+https://github.com/DrugowitschLab/dm
+```
+
+which requires a C++11 compiler. See [python/README.md](python/README.md) for its documentation.
+
+**MATLAB / GNU Octave:** compile the MEX functions by calling `build_mex` in the [matlab/](matlab/) folder, which requires MATLAB R2018a or later (or a recent GNU Octave) and a C++ compiler. See [matlab/README.md](matlab/README.md) for their documentation.
+
+**C++:** the library consists of [src/ddm_fpt_lib.h](src/ddm_fpt_lib.h) and [src/ddm_fpt_lib.cpp](src/ddm_fpt_lib.cpp), and only depends on the C++11 (or later) standard library. To use it, include the header and compile the source file with your code, for example by
+
+```Shell
+g++ -std=c++11 -O2 -I dm/src my_code.cpp dm/src/ddm_fpt_lib.cpp -o my_code
+```
+
+See [C++ library](#c-library) for its documentation.
+
+All interfaces choose the most efficient library class for the given parameters.
+
+### Differences between the interfaces
+
+The Python and MATLAB / Octave interfaces provide mostly the same functionality, with the following differences:
+
+| | Python | MATLAB / Octave |
+|---|---|---|
+| Densities | `fpt`, `fpt_w` (weighted), `fpt_full` | `ddm_fpt` (also weighted), `ddm_fpt_full` |
+| Sampling | `rand_sym`, `rand_asym` | `ddm_rand_sym`, `ddm_rand_asym`, `ddm_rand_full` |
+| Time step and maximum time | `dt`, `tmax` | `delta_t`, `t_max` |
+| Normalising densities | `mnorm=True` | `'mnorm', 'yes'` |
+| Bound derivatives of `fpt_full` / `ddm_fpt_full` beyond their length | last element repeated | 0 |
+| Returned arrays | NumPy arrays | row vectors |
+
+Sampling with time-varying diffusion variance or leaky integration (`ddm_rand_full`) is only available in MATLAB / Octave and C++.
+
+
+Quick start
+-----------
+
+These examples compute the first-passage time densities of a diffusion model with drift 1 and bounds at -1 and 1, and draw samples from it. All of them find a probability of hitting the upper bound of about 0.88, close to the exact value of 1 / (1 + exp(-2)) = 0.8808, and a mean first-passage time of about 0.76 (exact: tanh(1) = 0.7616).
+
+Python:
+
+```Python
+import numpy as np
+import ddm
+
+# densities in steps of 1 ms until 5 s
+dt = 0.001
+g1, g2 = ddm.fpt(mu=1.0, bound=1.0, dt=dt, tmax=5.0)
+t = dt * np.arange(1, len(g1) + 1)  # times of densities
+print("P(upper):", g1.sum() * dt)
+print("mean first-passage time:", (t * (g1 + g2)).sum() * dt)
+
+# 10000 samples, drawn exactly, as drift and bounds are constant
+t_s, upper = ddm.rand_sym(mu=1.0, bound=1.0, dt=dt, n=10000, seed=1)
+print("sampled P(upper):", upper.mean(), "mean time:", t_s.mean())
+```
+
+MATLAB / Octave (after compiling the MEX functions, with [matlab/](matlab/) on the path):
+
+```Matlab
+% densities in steps of 1 ms until 5 s
+delta_t = 0.001;
+[g1, g2] = ddm_fpt(1, 1, delta_t, 5);
+t = (1:numel(g1)) * delta_t;  % times of densities
+fprintf('P(upper): %.4f, mean time: %.4f\n', sum(g1) * delta_t, ...
+        sum(t .* (g1 + g2)) * delta_t);
+
+% 10000 samples, drawn exactly, as drift and bounds are constant
+[t_s, upper] = ddm_rand_sym(1, 1, delta_t, 10000, 1);
+fprintf('sampled P(upper): %.4f, mean time: %.4f\n', mean(upper), mean(t_s));
+```
+
+C++:
+
+```C++
+#include <iostream>
+#include <memory>
+#include "ddm_fpt_lib.h"
+
+int main()
+{
+    // drift 1, bounds at -1 and 1, in steps of 1 ms
+    const double dt = 0.001;
+    const int n = 5000;  // densities until 5 s
+    std::unique_ptr<DMBase> dm(DMBase::create(ExtArray::const_array(1.0),
+                                              ExtArray::const_array(1.0), dt));
+    ExtArray g1(n), g2(n);
+    dm->pdfseq(n, g1, g2);
+    double p_upper = 0.0;
+    for (int i = 0; i < n; ++i) p_upper += g1[i] * dt;
+    std::cout << "P(upper): " << p_upper << std::endl;
+
+    // a single sample
+    DMBase::rngeng_t rngeng(1);
+    const DMSample s = dm->rand(rngeng);
+    std::cout << "sample: t = " << s.t() << ", upper = " << s.upper_bound() << std::endl;
+}
+```
+
+More extensive examples are [python/ddmmodule_example.py](python/ddmmodule_example.py) and [matlab/ddm_fpt_example.m](matlab/ddm_fpt_example.m).
+
+
+Models and conventions
+----------------------
+
+### Diffusion models
 
 The diffusion models assume a drifting and diffusing particle *x(t)* that starts at *x(0) = 0* and whose time course follows
 
@@ -36,12 +142,36 @@ with constant time constant *tau*, as well as weighted integration
 
 with weights *a(t)*, which may be zero over some times, and a constant *k*.
 
-The library provides specialised classes for time-invariant drifts, *mu(t) = mu_0* for all *t*, time-invariant bounds, *theta(t) = theta_0* for all *t*, symmetric bounds, *theta_l(t) = - theta_u(t)*, and leaks and weights (see below). Unless otherwise mentioned, a constant unit diffusion variance is assumed, that is *sig^2(t) = 1* for all *t*.
+The library provides specialised classes for time-invariant drifts, *mu(t) = mu_0* for all *t*, time-invariant bounds, *theta(t) = theta_0* for all *t*, symmetric bounds, *theta_l(t) = - theta_u(t)*, and leaks and weights (see [C++ library](#c-library)). Unless otherwise mentioned, a constant unit diffusion variance is assumed, that is *sig^2(t) = 1* for all *t*.
 
-Usage
------
+### Conventions
 
-The library headers and source are in [src/](src/). They require a C++ compiler that supports the C++11 (or later) standard.
+All interfaces share the following conventions:
+
+- Time-varying parameters, such as drifts and bounds, are given in steps of *dt*, starting at time 0, such that their first elements specify the values at time 0, the second elements those at time *dt*, and so on.
+- Parameters that are shorter than required are extended by repeating their last element, such that a scalar specifies a constant parameter. The only exception is the MATLAB / Octave function `ddm_fpt_full`, which assumes bound derivatives of 0 beyond the given vectors.
+- Parameters must only contain finite values.
+- Densities are computed until time *t_max*, at times *dt*, *2 dt*, ..., *n dt*, with *n = max(1, ceil(t_max / dt))*.
+
+### Accuracy
+
+The densities are computed in one of two ways:
+
+- For constant drift and bounds, unit diffusion variance and no leak, they are found by evaluating series expansions at each time. They are accurate irrespective of *dt*, which only determines the times at which they are evaluated.
+- Otherwise, they are found by numerically solving an integral equation in steps of *dt*. The accuracy of the resulting densities improves with smaller *dt*, but the computation time grows with the square of the number of steps, *n*. To check whether *dt* is small enough, compare the densities to those for *dt / 2*.
+
+Densities only describe first-passage times until *t_max*. If *dt (sum(g_u) + sum(g_l))* is noticeably smaller than 1, *t_max* is too short, or *dt* too large. The `mnorm` option adds the missing probability mass to the densities' last elements. This normalises the choice probabilities, but does not correct the shape of the first-passage time distribution.
+
+Samples are drawn in one of two ways:
+
+- For constant drift and bounds, unit diffusion variance and no leak, they are drawn exactly by the fast method of Drugowitsch (2016), irrespective of *dt*.
+- Otherwise, they are drawn by simulating trajectories with the Euler–Maruyama method in steps of *dt*. As bound crossings are only detected at multiples of *dt*, the trajectories overshoot the bounds, which biases the first-passage times upwards by *O(sqrt(dt))*. This bias approximately corresponds to that of moving the bounds outwards by *0.58 sqrt(sig^2 dt)*, which, for example, is 0.018 for *sig^2 = 1* and *dt = 0.001*. Simulating each sample takes a time proportional to its first-passage time divided by *dt*.
+
+
+C++ library
+-----------
+
+The library consists of [src/ddm_fpt_lib.h](src/ddm_fpt_lib.h) and [src/ddm_fpt_lib.cpp](src/ddm_fpt_lib.cpp) (see [Installation and interfaces](#installation-and-interfaces) for how to compile it, and [Quick start](#quick-start) for an example).
 
 ### ExtArray
 
@@ -52,6 +182,8 @@ Internally, `ExtArray` encapsulates a C-style array of type `double[]`, wrapped 
 - Shared ownership: all copies of a particular `ExtArray` share ownership of the encapsulated array through `std::shared_ptr`. As soon as the last instance associated with this array is destroyed, the array itself is deleted. Shared ownership results from calling the constructor with `ExtArray(ExtArray::shared_owner(x), ...)` where `x` is of type `double[]`.
 
 - No ownership: no copy of a particular `ExtArray` owns the array. Here, the array must not be deleted before all `ExtArray` instances that refer to it. The no-ownership state results from calling the constructor with `ExtArray(ExtArray::shared_noowner(x), ...)` where `x` is again of type `double[]`. This mode is particularly useful to avoid copying data when providing interfaces to other languages. Both the MATLAB and the Python interface use this type of ownership extensively.
+
+In addition, `ExtArray(n)` creates a new array of size `n` with shared ownership, for example to hold the densities computed by `pdfseq()`, and `ExtArray::const_array(x)` creates an array of size 0 that returns `x` for all indices, to specify a constant parameter.
 
 If a `last` argument is provided to the constructor of `ExtArray`, this element is returned for indices beyond the size of the stored array. Otherwise, the array's last element at construction is returned. `ExtArray::size()` returns the actual size of the stored array, such that `x[n]` for all `n >= x.size()` returns the same, last element. This last element is not included in `size()`, such that an `ExtArray` of size 0 returns the last element for all indices `n`.
 
@@ -128,11 +260,6 @@ Depending on their arguments, the factory functions create an instance of one of
 `DMGeneralLeakDeriv`: time-varying drift, time-varying variance, time-varying asymmetric bounds, leaky integration.
 
 
-Interfaces
-----------
-
-See [matlab/README.md](matlab/README.md) and [python/README.md](python/README.md) for a description of the corresponding interface. The Python module can be installed by `pip install git+https://github.com/DrugowitschLab/dm`.
-
 
 Testing
 -------
@@ -146,6 +273,16 @@ make -C src test
 The compiler and its flags can be changed by, e.g., `make -C src test CXX=g++ CXXFLAGS="-O2 -std=c++17"`. The tests of the Python module and of the MATLAB / Octave interface are described in [python/README.md](python/README.md) and [matlab/README.md](matlab/README.md).
 
 The GitHub Actions workflow in [.github/workflows/tests.yml](.github/workflows/tests.yml) runs these tests for every push and pull request: the C++ tests on Linux and macOS, the Python tests on Linux, macOS, and Windows, and the MATLAB / Octave tests on Linux, with both GNU Octave and MATLAB.
+
+
+Citing
+------
+
+If you use this library in published work, please cite it, as described in [CITATION.cff](CITATION.cff) (also available through "Cite this repository" on its GitHub page). If you use its fast exact sampling, please also cite
+
+Drugowitsch J (2016). [Fast and accurate Monte Carlo sampling of first-passage times from Wiener diffusion models](https://doi.org/10.1038/srep20490). *Scientific Reports* 6, 20490.
+
+The methods used to compute the densities are described in the references below.
 
 
 References
@@ -163,6 +300,6 @@ and
 
 Navarro DJ and Fuss IG (2009). [Fast and accurate calculations for first-passage times in Wiener diffusion models](https://doi.org/10.1016/j.jmp.2009.02.003). *Journal of Mathematical Psychology*, 53, 222-230.
 
-In the general case, samples are drawn by simulating trajectories with the Euler–Maruyama method in steps of *dt*. As the simulated trajectories overshoot the bounds, the sampled first-passage times are biased upwards by *O(sqrt(dt))*. For diffusion models with constant drift, constant (symmetric or asymmetric) boundaries, unit diffusion variance, and without leak, the following significantly faster method based on rejection sampling is used:
+In the general case, samples are drawn by simulating trajectories with the Euler–Maruyama method in steps of *dt*. For diffusion models with constant drift, constant (symmetric or asymmetric) boundaries, unit diffusion variance, and without leak, the following significantly faster method based on rejection sampling is used:
 
 Drugowitsch J (2016). [Fast and accurate Monte Carlo sampling of first-passage times from Wiener diffusion models](https://doi.org/10.1038/srep20490). *Scientific Reports* 6, 20490; doi: 10.1038/srep20490.

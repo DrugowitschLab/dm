@@ -3,21 +3,39 @@ MATLAB / Octave interface
 
 **Note:** in version 0.4.0, the interface was updated and tested with [GNU Octave](https://octave.org) (see [GNU Octave](#gnu-octave)). With MATLAB, it is only tested by the automated tests on Linux (see [Testing](#testing)).
 
-The interface consists of the following MEX functions:
 
-`ddm_fpt`: computes the first-passage time densities for symmetric bounds, optionally with weighted accumulation. See [ddm_fpt.m](ddm_fpt.m) for usage information.
+Usage
+-----
 
-`ddm_fpt_full`: computes the first-passage time densities for asymmetric bounds and time-varying diffusion variance, optionally with leaky integration. See [ddm_fpt_full.m](ddm_fpt_full.m) for usage information.
+The interface consists of the following MEX functions. The `.m` files of the same names document their use in detail (e.g., `help ddm_fpt`), but the functions need to be compiled before use (see [Compiling](#compiling)).
 
-`ddm_rand_sym`: samples first-passage times and bounds from diffusion models with symmetric bounds. See [ddm_rand_sym.m](ddm_rand_sym.m) for usage information.
+```Matlab
+[g1, g2] = ddm_fpt(mu, bound, delta_t, t_max)
+[g1, g2] = ddm_fpt(a, bound, delta_t, t_max, k)
+```
 
-`ddm_rand_asym`: samples first-passage times and bounds from diffusion models with asymmetric bounds. See [ddm_rand_asym.m](ddm_rand_asym.m) for usage information.
+computes the first-passage time densities `g1` and `g2` at the upper and lower bound for drift `mu` and symmetric bounds at `-bound` and `bound`, or for weighted accumulation with weights `a` and constant `k` (see [ddm_fpt.m](ddm_fpt.m)).
 
-`ddm_rand_full`: samples first-passage times and bounds from diffusion models with asymmetric bounds and time-varying diffusion variance, optionally with leaky integration. See [ddm_rand_full.m](ddm_rand_full.m) for usage information.
+```Matlab
+[g1, g2] = ddm_fpt_full(mu, sig2, b_lo, b_up, b_lo_deriv, b_up_deriv, ...
+                        delta_t, t_max[, inv_leak])
+```
 
-The `.m` files only document the functions, which need to be compiled before use (see [Compiling](#compiling)). See [ddm_fpt_example.m](ddm_fpt_example.m) for an example that uses these functions.
+computes the first-passage time densities for drift `mu`, diffusion variance `sig2`, asymmetric bounds `b_lo` and `b_up` with time derivatives `b_lo_deriv` and `b_up_deriv`, and optional leaky integration with inverse time constant `inv_leak` (see [ddm_fpt_full.m](ddm_fpt_full.m)).
 
-Time-varying parameters, such as drifts and bounds, are given as vectors in steps of `delta_t`, starting at time 0. If they are shorter than required, their last element is repeated, such that scalars specify constant parameters. The only exceptions are the bound derivatives of `ddm_fpt_full`, which are assumed to be 0 beyond the given vectors. All parameters can be of any real numeric type, and must only contain finite values.
+Both density functions accept the additional trailing arguments `'mnorm', 'yes'` to normalise the densities, such that they integrate to 1.
+
+```Matlab
+[t, b] = ddm_rand_sym(mu, bound, delta_t, n[, seed])
+[t, b] = ddm_rand_asym(mu, b_lo, b_up, delta_t, n[, seed])
+[t, b] = ddm_rand_full(mu, sig2, b_lo, b_up, delta_t, n[, inv_leak[, seed]])
+```
+
+draw `n` first-passage times `t` and bounds `b` (true for the upper bound) for symmetric bounds, asymmetric bounds, or the general model of `ddm_fpt_full` (see [ddm_rand_sym.m](ddm_rand_sym.m), [ddm_rand_asym.m](ddm_rand_asym.m), and [ddm_rand_full.m](ddm_rand_full.m)). A non-zero `seed` makes the samples reproducible.
+
+See [Quick start](../README.md#quick-start) in the main README for a short example, and [ddm_fpt_example.m](ddm_fpt_example.m) for a more extensive one.
+
+Time-varying parameters, such as drifts and bounds, are given as vectors in steps of `delta_t`, starting at time 0. If they are shorter than required, their last element is repeated, such that scalars specify constant parameters. The only exception is `ddm_fpt_full`, which assumes bound derivatives of 0 beyond the given vectors. All parameters can be of any real numeric type, and must only contain finite values. See [Models and conventions](../README.md#models-and-conventions) in the main README for the underlying diffusion models, and for how to choose `delta_t` for accurate densities and samples.
 
 All functions return two row vectors, but can also be called with fewer outputs. Invalid arguments raise errors with identifiers `<function name>:WrongInput` (invalid argument value), `<function name>:WrongInputs` (wrong number of inputs), or `<function name>:WrongOutputs` (too many outputs). Errors in the computation itself, such as the library running out of memory, raise errors with identifier `<function name>:Failed`.
 
