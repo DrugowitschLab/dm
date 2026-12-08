@@ -5,7 +5,9 @@ type: software
 authors:
   - family-names: Drugowitsch
     given-names: Jan
+    orcid: "https://orcid.org/0000-0002-7846-0408"
 version: 0.4.0
+date-released: 2026-12-08
 license: BSD-3-Clause
 repository-code: "https://github.com/DrugowitschLab/dm"
 keywords:
@@ -18,6 +20,7 @@ references:
     authors:
       - family-names: Drugowitsch
         given-names: Jan
+        orcid: "https://orcid.org/0000-0002-7846-0408"
     title: "Fast and accurate Monte Carlo sampling of first-passage times from Wiener diffusion models"
     journal: Scientific Reports
     volume: 6
