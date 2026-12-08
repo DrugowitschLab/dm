@@ -324,9 +324,31 @@ def test_fpt_w_errors():
     for k in (np.nan, np.inf):
         with pytest.raises(ValueError, match="k needs to be finite"):
             ddm.fpt_w(arr(1.0), k, arr(1.0), 0.1, 1.0)
-    for a in (0.0, [0.0, 1.0]):
-        with pytest.raises(ValueError, match=r"a\[0\] must not be 0"):
-            ddm.fpt_w(a, 0.5, arr(1.0), 0.1, 1.0)
+
+
+def test_fpt_w_zero_weights():
+    dt = 0.005
+    # leading zero weights delay the densities, as x(t) = 0 until then
+    g1, g2 = ddm.fpt_w([0.0] * 100 + [0.8], 0.7, 1.1, dt, 4.0)
+    h1, h2 = ddm.fpt_w(0.8, 0.7, 1.1, dt, 4.0)
+    assert np.all(g1[:100] == 0) and np.all(g2[:100] == 0)
+    np.testing.assert_allclose(g1[100:], h1[:-100], atol=1e-12)
+    np.testing.assert_allclose(g2[100:], h2[:-100], atol=1e-12)
+    # zero weights in between match tiny weights, and densities are 0 while
+    # weights are 0 and the bound is constant
+    t = np.arange(800) * dt
+    zero = ((t >= 0.5) & (t < 1.0)) | ((t >= 2.0) & (t < 2.5))
+    a = np.where(zero, 0.0, 0.8 + 0.3 * np.cos(3 * t))
+    for bound in (arr(1.1), 0.6 + 0.7 * np.exp(-t)):
+        g = ddm.fpt_w(a, 0.7, bound, dt, 4.0)
+        h = ddm.fpt_w(np.where(zero, 1e-6, a), 0.7, bound, dt, 4.0)
+        assert np.all(np.isfinite(g))
+        np.testing.assert_allclose(g, h, atol=1e-8)
+    g1, g2 = ddm.fpt_w(a, 0.7, 1.1, dt, 4.0)
+    assert np.all(g1[zero] == 0) and np.all(g2[zero] == 0)
+    # all-zero weights never reach the bound
+    g1, g2 = ddm.fpt_w(0.0, 0.7, 1.1, dt, 1.0)
+    assert np.all(g1 == 0) and np.all(g2 == 0)
 
 
 def test_fpt_w_array_likes():

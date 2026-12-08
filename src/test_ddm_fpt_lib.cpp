@@ -530,6 +530,77 @@ void test_pdfseq_varying()
 }
 
 
+void test_pdfseq_zero_weights()
+{
+    std::cout << "-- Testing weighted integration with zero weights" << std::endl;
+    const double dt = 0.005;
+    const int n = 800;
+    const double k = 0.7;
+    // returns true if the first n elements of g1 and g2 are all finite
+    auto finite = [](const ExtArray& g1, const ExtArray& g2, int n) {
+        for (int i = 0; i < n; ++i)
+            if (!std::isfinite(g1[i]) || !std::isfinite(g2[i])) return false;
+        return true;
+    };
+
+    // m leading zero weights delay the densities by m steps, as x(t) = 0
+    // until the weights become non-zero
+    const int m = 100;
+    std::vector<double> a_lead(m + 1, 0.0);
+    a_lead[m] = 0.8;
+    ExtArray b = ExtArray::const_array(1.1);
+    DMWVarDriftVarBound dm_lead(make_array(a_lead), b, k, dt);
+    DMWVarDriftVarBound dm_nolead(ExtArray::const_array(0.8), b, k, dt);
+    ExtArray g1(n), g2(n), h1(n), h2(n);
+    dm_lead.pdfseq(n, g1, g2);
+    dm_nolead.pdfseq(n, h1, h2);
+    double max_diff = 0.0, max_lead = 0.0;
+    for (int i = 0; i < n; ++i) {
+        if (i < m)
+            max_lead = std::max(max_lead, std::max(std::fabs(g1[i]), std::fabs(g2[i])));
+        else
+            max_diff = std::max(max_diff, std::max(std::fabs(g1[i] - h1[i - m]),
+                                                   std::fabs(g2[i] - h2[i - m])));
+    }
+    check("leading zero weights: finite densities", finite(g1, g2, n));
+    check_close("leading zero weights: densities 0 before first weight", max_lead, 0.0, 0.0);
+    check_close("leading zero weights: delayed densities", max_diff, 0.0, 1e-12);
+
+    // zero weights within [0.5, 1) and [2, 2.5), for constant and collapsing
+    // bounds, compared to tiny instead of zero weights
+    std::vector<double> a_v(n), a_eps_v(n), b_v(n);
+    for (int i = 0; i < n; ++i) {
+        const double t = i * dt;
+        const bool zero = (t >= 0.5 && t < 1.0) || (t >= 2.0 && t < 2.5);
+        a_v[i] = zero ? 0.0 : 0.8 + 0.3 * std::cos(3 * t);
+        a_eps_v[i] = zero ? 1e-6 : a_v[i];
+        b_v[i] = 0.6 + 0.7 * std::exp(-t);
+    }
+    ExtArray a = make_array(a_v), a_eps = make_array(a_eps_v);
+    const ExtArray bounds[] = {b, make_array(b_v)};
+    const char* bound_names[] = {"constant bound", "collapsing bound"};
+    for (int j = 0; j < 2; ++j) {
+        DMWVarDriftVarBound dm(a, bounds[j], k, dt);
+        DMWVarDriftVarBound dm_eps(a_eps, bounds[j], k, dt);
+        dm.pdfseq(n, g1, g2);
+        const std::string name = std::string("zero weights, ") + bound_names[j];
+        check(name + ": finite densities", finite(g1, g2, n));
+        check_close(name + ": vs. tiny weights", max_pdfseq_diff(dm, dm_eps, n), 0.0, 1e-8);
+        check_close(name + ": total probability mass",
+                    pdf_stats(dm, 4000 * dt).mass, 1.0, dt);
+    }
+    // with a constant bound, densities are 0 while weights are 0
+    DMWVarDriftVarBound dm(a, b, k, dt);
+    dm.pdfseq(n, g1, g2);
+    double max_zero = 0.0;
+    for (int i = 0; i < n; ++i)
+        if (a_v[i] == 0.0)
+            max_zero = std::max(max_zero, std::max(g1[i], g2[i]));
+    check_close("zero weights, constant bound: densities 0 while weights 0",
+                max_zero, 0.0, 0.0);
+}
+
+
 void test_pdfu_pdfl()
 {
     std::cout << "-- Testing pdfu() and pdfl()" << std::endl;
@@ -923,6 +994,8 @@ int main()
     test_pdfseq_diff();
     std::cout << std::endl;
     test_pdfseq_varying();
+    std::cout << std::endl;
+    test_pdfseq_zero_weights();
     std::cout << std::endl;
     test_pdfu_pdfl();
     std::cout << std::endl;

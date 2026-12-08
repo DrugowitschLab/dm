@@ -27,8 +27,6 @@ void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
     /* weighted accumulation if a non-string fifth argument k is given */
     const bool weighted = args.size() > 4 && !args.is_string(4);
     const double k = weighted ? args.scalar(4, "k") : 0.0;
-    if (weighted && mu.data[0] == 0.0)
-        args.error("WrongInput", "a(1) must not be 0");
     const bool mnorm = args.mnorm(weighted ? 5 : 4);
 
     /* compute densities */

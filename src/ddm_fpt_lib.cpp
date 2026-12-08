@@ -588,17 +588,25 @@ void DMWVarDriftVarBound::pdfseq(size_t n, ExtArray& g1, ExtArray& g2)
         const double A_i = A[i];
         const double bound_deriv_i = bound_deriv[i];
 
-        /* initial values */
-        const double diff_i = bound_i - k_ * A_i;
-        const double sqrt_A_i = std::sqrt(TWOPI * A_i);
-        const double tmp = bound_deriv_i - bound_i / A_i * a2_i;
-        double g1_i = - std::exp(-0.5 * diff_i * diff_i / A_i) / sqrt_A_i * tmp;
+        /* initial values; A_i = 0 if all weights so far are 0, in which case
+         * x(t) = 0 cannot have reached the bound, and the term vanishes */
+        double g1_i = 0.0;
+        if (A_i > 0) {
+            const double diff_i = bound_i - k_ * A_i;
+            const double sqrt_A_i = std::sqrt(TWOPI * A_i);
+            const double tmp = bound_deriv_i - bound_i / A_i * a2_i;
+            g1_i = - std::exp(-0.5 * diff_i * diff_i / A_i) / sqrt_A_i * tmp;
+        }
 
         /* relation to previous values */
         for (int j = 0; j < i; ++j) {
             /* reduce array access and pre-compute values */
             const double bound_j = bound_[j];
             const double A_diff = A_i - A[j];
+            /* with zero weights between j and i, x(t) does not change, such
+             * that the term vanishes in the limit A_diff -> 0, but would
+             * otherwise result in 0 / 0 */
+            if (!(A_diff > 0)) continue;
             const double sqrt_A_diff = std::sqrt(TWOPI * A_diff);
             const double diff1 = bound_i - bound_j;
             const double diff2 = bound_i + bound_j;

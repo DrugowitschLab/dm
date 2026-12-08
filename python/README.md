@@ -48,7 +48,7 @@ If `mnorm` is true, negative densities (which can result from numerical errors) 
 (g1, g2) = ddm.fpt_w(a, k, bound, dt, tmax, mnorm=False)
 ```
 
-computes the first-passage time densities assuming weighted accumulation, `dx = a(t) (k a(t) dt + dW)`, with weights `a`, where `a[0]` must not be 0. The finite scalar `k` determines the proportionality constant. `bound`, `dt`, `tmax` and `mnorm` are as for `fpt()`.
+computes the first-passage time densities assuming weighted accumulation, `dx = a(t) (k a(t) dt + dW)`, with weights `a`, which can be 0 at some or all times. The finite scalar `k` determines the proportionality constant. `bound`, `dt`, `tmax` and `mnorm` are as for `fpt()`.
 
 ```Python
 (g1, g2) = ddm.fpt_full(mu, sig2, b_lo, b_up, b_lo_deriv, b_up_deriv, dt, tmax,

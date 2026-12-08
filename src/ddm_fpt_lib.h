@@ -429,6 +429,7 @@ private:
 
 
 // diffusion model with varying drift, varying symmetric bound, and weighted inp.
+// Weights (given as drift) may be zero over some times, including initially.
 class DMWVarDriftVarBound : public DMBase {
 public:
     DMWVarDriftVarBound(const ExtArray& drift, const ExtArray& bound, 

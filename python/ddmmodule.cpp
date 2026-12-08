@@ -285,10 +285,6 @@ static PyObject* ddmmod_fpt_w(PyObject* /* self */, PyObject* args, PyObject* ke
         PyErr_SetString(PyExc_ValueError, "k needs to be finite");
         return NULL;
     }
-    if (a[0] == 0.0) {
-        PyErr_SetString(PyExc_ValueError, "a[0] must not be 0");
-        return NULL;
-    }
 
     OutputArrays g(n_max, NPY_DOUBLE, NPY_DOUBLE);
     if (!g) return NULL;
@@ -428,10 +424,10 @@ PyDoc_STRVAR(fpt_w_doc,
 "Computes the first-passage time densities for weighted accumulation.\n"
 "\n"
 "The diffusion model dx = a(t) (k a(t) dt + dW) starts at x = 0 and has\n"
-"bounds at -bound(t) and bound(t), with bound[0] > 0 and a[0] != 0. a and\n"
-"bound are scalars or 1D array-likes (e.g., NumPy arrays or lists) in steps\n"
-"of dt, whose last element is repeated if they are shorter than the returned\n"
-"densities.\n"
+"bounds at -bound(t) and bound(t), with bound[0] > 0. a and bound are\n"
+"scalars or 1D array-likes (e.g., NumPy arrays or lists) in steps of dt,\n"
+"whose last element is repeated if they are shorter than the returned\n"
+"densities. The weights a can be 0 at some or all times.\n"
 "\n"
 "Returns the tuple (g1, g2) of NumPy arrays with the densities at the upper\n"
 "and lower bound at times dt, 2 dt, ..., up to time tmax. mnorm is as for\n"

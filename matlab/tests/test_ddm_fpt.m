@@ -3,7 +3,7 @@ function tests = test_ddm_fpt
 tests = {@constant_vs_exact, @full_constant_vs_exact, @output_size, ...
          @row_and_column_vectors, @fpt_is_full_with_symmetric_bounds, ...
          @time_varying_bound_vs_full, @weighted_constant_is_unweighted, ...
-         @weighted_vs_full, @leak, @mnorm, @mnorm_no_is_default, ...
+         @weighted_vs_full, @weighted_zero_weights, @leak, @mnorm, @mnorm_no_is_default, ...
          @t_max_below_delta_t, @errors, @full_errors, @invalid_values, ...
          @full_invalid_values, @output_count, @numeric_types};
 end
@@ -103,6 +103,36 @@ assert(abs(p_g - p_h) < 1e-2 && abs(t_g - t_h) < 2e-2, ...
 end
 
 
+function weighted_zero_weights
+dt = 0.005;
+% leading zero weights delay the densities, as x(t) = 0 until then
+[g1, g2] = ddm_fpt([zeros(1, 100), 0.8], 1.1, dt, 4, 0.7);
+[h1, h2] = ddm_fpt(0.8, 1.1, dt, 4, 0.7);
+assert(all(g1(1:100) == 0) && all(g2(1:100) == 0));
+assert(max(abs([g1(101:end) - h1(1:end-100), g2(101:end) - h2(1:end-100)])) < 1e-12);
+% zero weights in between match tiny weights, and densities are 0 while
+% weights are 0 and the bound is constant
+t = (0:799) * dt;
+zero = (t >= 0.5 & t < 1) | (t >= 2 & t < 2.5);
+a = 0.8 + 0.3 * cos(3 * t);
+a(zero) = 0;
+a_eps = a;
+a_eps(zero) = 1e-6;
+bounds = {1.1, 0.6 + 0.7 * exp(-t)};
+for i = 1:numel(bounds)
+    [g1, g2] = ddm_fpt(a, bounds{i}, dt, 4, 0.7);
+    [h1, h2] = ddm_fpt(a_eps, bounds{i}, dt, 4, 0.7);
+    assert(all(isfinite([g1, g2])), 'bound %d', i);
+    assert(max(abs([g1 - h1, g2 - h2])) < 1e-8, 'bound %d', i);
+end
+[g1, g2] = ddm_fpt(a, 1.1, dt, 4, 0.7);
+assert(all(g1(zero) == 0) && all(g2(zero) == 0));
+% all-zero weights never reach the bound
+[g1, g2] = ddm_fpt(0, 1.1, dt, 1, 0.7);
+assert(all(g1 == 0) && all(g2 == 0));
+end
+
+
 function leak
 dt = 1e-3;
 [g1, g2] = ddm_fpt_full(0.8, 1, -1, 1, 0, 0, dt, 20, 0.5);
@@ -193,8 +223,6 @@ expect_error(@() ddm_fpt(0.5, 1, 1e-12, 1), id);
 expect_error(@() ddm_fpt(0.5, 0, 0.01, 1), id);
 expect_error(@() ddm_fpt(0.5, -1, 0.01, 1), id);
 expect_error(@() ddm_fpt(0.5, [0 1], 0.01, 1), id);
-expect_error(@() ddm_fpt(0, 1, 0.01, 1, 0.5), id);
-expect_error(@() ddm_fpt([0 1], 1, 0.01, 1, 0.5), id);
 end
 
 

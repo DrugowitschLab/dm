@@ -27,8 +27,8 @@ function [g1, g2] = ddm_fpt(mu, bound, delta_t, t_max, varargin)
 % [g1, g2] = ddm_fpt(a, bound, delta_t, t_max, k)
 %
 % computes the first-passage time densities for weighted accumulation, with
-% weights a(t), with a(1) ~= 0, and the scalar proportionality constant k,
-% assuming the model
+% weights a(t), which can be 0 at some or all times, and the scalar
+% proportionality constant k, assuming the model
 %
 % dz / dt = k a(t) + eta(t),
 % dx / dt = a(t) dz / dt.
