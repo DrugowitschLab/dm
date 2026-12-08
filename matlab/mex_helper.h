@@ -20,6 +20,7 @@
 #endif
 
 #include <algorithm>
+#include <chrono>
 #include <climits>
 #include <cmath>
 #include <cstdarg>
@@ -295,8 +296,17 @@ void mex_draw_samples(const MexArgs& args, F create_dm, int n, int seed,
     args.run([&] {
         std::unique_ptr<DMBase> dm(create_dm());
         DMBase::rngeng_t rngeng;
-        if (seed == 0) rngeng.seed(std::random_device()());
-        else rngeng.seed(seed);
+        if (seed == 0) {
+            /* std::random_device is deterministic for some compilers, such
+             * as MinGW-w64 before GCC 9.2, and is thus mixed with the time */
+            const auto now = std::chrono::high_resolution_clock::now();
+            const unsigned long long ticks = now.time_since_epoch().count();
+            std::seed_seq seq{std::random_device()(),
+                              static_cast<unsigned>(ticks),
+                              static_cast<unsigned>(ticks >> 32)};
+            rngeng.seed(seq);
+        } else
+            rngeng.seed(seed);
         for (int i = 0; i < n; ++i) {
             const DMSample s = dm->rand(rngeng);
             t[i] = s.t();
