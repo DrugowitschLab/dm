@@ -62,5 +62,5 @@ void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
                            zero, zero, delta_t, inv_leak) :
             DMBase::create(mu.ext(), sig2.ext(), b_lo.ext(), b_up.ext(),
                            zero, zero, delta_t);
-    }, n, seed, plhs);
+    }, n, seed, nlhs, plhs);
 }

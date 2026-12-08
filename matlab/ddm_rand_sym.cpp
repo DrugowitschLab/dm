@@ -46,5 +46,5 @@ void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
     /* draw samples */
     mex_draw_samples(args, [&] {
         return DMBase::create(mu.ext(), bound.ext(), delta_t);
-    }, n, seed, plhs);
+    }, n, seed, nlhs, plhs);
 }

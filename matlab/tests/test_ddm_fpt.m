@@ -5,7 +5,7 @@ tests = {@constant_vs_exact, @full_constant_vs_exact, @output_size, ...
          @time_varying_bound_vs_full, @weighted_constant_is_unweighted, ...
          @weighted_vs_full, @leak, @mnorm, @mnorm_no_is_default, ...
          @t_max_below_delta_t, @errors, @full_errors, @invalid_values, ...
-         @full_invalid_values};
+         @full_invalid_values, @output_count};
 end
 
 
@@ -212,6 +212,21 @@ expect_error(@() ddm_fpt_full(0.5, 1, -1, 1, 0, 0, Inf, 1), id);
 expect_error(@() ddm_fpt_full(0.5, 1, -1, 1, 0, 0, 0.01, NaN), id);
 expect_error(@() ddm_fpt_full(0.5, 1, -1, 1, 0, 0, 0.01, 1, Inf), id);
 expect_error(@() ddm_fpt_full(0.5, 1, -1, 1, 0, 0, 0.01, 1, NaN), id);
+end
+
+
+function output_count
+[g1, g2] = ddm_fpt(0.5, 1, 0.01, 1);
+h1 = ddm_fpt(0.5, 1, 0.01, 1);
+assert(isequal(g1, h1));
+ddm_fpt(0.5, 1, 0.01, 1);
+assert(isequal(g1, ans));
+[g1, g2] = ddm_fpt_full(0.5, 1, -1, 1, 0, 0, 0.01, 1, 'mnorm', 'yes');
+h1 = ddm_fpt_full(0.5, 1, -1, 1, 0, 0, 0.01, 1, 'mnorm', 'yes');
+assert(isequal(g1, h1));
+expect_too_many_outputs(@() ddm_fpt(0.5, 1, 0.01, 1), 'ddm_fpt:WrongOutputs');
+expect_too_many_outputs(@() ddm_fpt_full(0.5, 1, -1, 1, 0, 0, 0.01, 1), ...
+                        'ddm_fpt_full:WrongOutputs');
 end
 
 

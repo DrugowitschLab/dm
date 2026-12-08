@@ -51,5 +51,5 @@ void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
                               b_lo.ext(), b_up.ext(),
                               ExtArray::const_array(0.0), ExtArray::const_array(0.0),
                               delta_t);
-    }, n, seed, plhs);
+    }, n, seed, nlhs, plhs);
 }

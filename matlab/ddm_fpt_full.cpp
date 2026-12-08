@@ -77,5 +77,5 @@ void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
                            b_lo_deriv.ext(0.0), b_up_deriv.ext(0.0), delta_t, inv_leak) :
             DMBase::create(mu.ext(), sig2.ext(), b_lo.ext(), b_up.ext(),
                            b_lo_deriv.ext(0.0), b_up_deriv.ext(0.0), delta_t);
-    }, n, mnorm, plhs);
+    }, n, mnorm, nlhs, plhs);
 }

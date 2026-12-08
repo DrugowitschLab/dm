@@ -3,7 +3,7 @@ function tests = test_ddm_rand
 tests = {@sym_constant_vs_exact, @asym_constant_vs_exact, ...
          @full_constant_vs_exact, @sym_time_varying_vs_fpt, ...
          @asym_time_varying_vs_fpt, @full_leak_vs_fpt, @output_size, ...
-         @seed, @errors, @invalid_values};
+         @seed, @errors, @invalid_values, @output_count};
 end
 
 
@@ -150,6 +150,23 @@ expect_error(@() ddm_rand_full(0.5, 1, -1, 1, 1e-3, 10, 0, 1, 1), 'ddm_rand_full
 expect_error(@() ddm_rand_full(0.5, 1, -1, 1, 0, 10), 'ddm_rand_full:WrongInput');
 expect_error(@() ddm_rand_full(0.5, 1, -1, 1, 1e-3, 0), 'ddm_rand_full:WrongInput');
 expect_error(@() ddm_rand_full(0.5, 1, -1, 1, 1e-3, 10, -0.5), 'ddm_rand_full:WrongInput');
+end
+
+
+function output_count
+fs = {@() ddm_rand_sym(0.5, 1, 1e-3, 10, 3), ...
+      @() ddm_rand_asym(0.5, -1, 1, 1e-3, 10, 3), ...
+      @() ddm_rand_full(0.5, 1, -1, 1, 1e-3, 10, 0, 3)};
+ids = {'ddm_rand_sym:WrongOutputs', 'ddm_rand_asym:WrongOutputs', ...
+       'ddm_rand_full:WrongOutputs'};
+for i = 1:numel(fs)
+    [t, ~] = fs{i}();
+    t1 = fs{i}();
+    assert(isequal(t, t1), 'one output, function %d', i);
+    fs{i}();
+    assert(isequal(t, ans), 'no output, function %d', i);
+    expect_too_many_outputs(fs{i}, ids{i});
+end
 end
 
 

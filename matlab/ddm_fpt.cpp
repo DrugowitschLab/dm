@@ -74,5 +74,5 @@ void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
     mex_compute_pdf(args, [&] {
         return weighted ? DMBase::createw(mu.ext(), bound.ext(), k, delta_t) :
                           DMBase::create(mu.ext(), bound.ext(), delta_t);
-    }, n, mnorm, plhs);
+    }, n, mnorm, nlhs, plhs);
 }

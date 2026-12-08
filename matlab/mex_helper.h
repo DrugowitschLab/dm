@@ -73,10 +73,10 @@ public:
     }
 
     /* checks the number of outputs and inputs */
-    void check_counts(int nlhs, int nlhs_expected, int nrhs_min, int nrhs_max) const
+    void check_counts(int nlhs, int nlhs_max, int nrhs_min, int nrhs_max) const
     {
-        if (nlhs != nlhs_expected)
-            error("WrongOutputs", "Wrong number of output arguments");
+        if (nlhs > nlhs_max)
+            error("WrongOutputs", "Too many output arguments");
         if (nrhs_ < nrhs_min)
             error("WrongInputs", "Too few input arguments");
         if (nrhs_ > nrhs_max)
@@ -236,17 +236,27 @@ private:
 };
 
 
+/* returns the arrays a and b as the nlhs outputs plhs, where plhs has space
+ * for at least one output even if nlhs is 0 */
+inline void mex_set_outputs(int nlhs, mxArray* plhs[], mxArray* a, mxArray* b)
+{
+    plhs[0] = a;
+    if (nlhs >= 2) plhs[1] = b;
+    else mxDestroyArray(b);
+}
+
+
 /* Computes the first-passage time densities of the model returned by
- * create_dm() in n steps into new 1 x n arrays plhs[0] and plhs[1],
- * normalised if mnorm is true. */
+ * create_dm() in n steps into new 1 x n arrays g1 and g2, normalised if
+ * mnorm is true, and returns them as the nlhs outputs plhs. */
 template <typename F>
 void mex_compute_pdf(const MexArgs& args, F create_dm, int n, bool mnorm,
-                     mxArray* plhs[])
+                     int nlhs, mxArray* plhs[])
 {
-    plhs[0] = mxCreateDoubleMatrix(1, n, mxREAL);
-    plhs[1] = mxCreateDoubleMatrix(1, n, mxREAL);
-    double* g1 = mxGetDoubles(plhs[0]);
-    double* g2 = mxGetDoubles(plhs[1]);
+    mxArray* g1_array = mxCreateDoubleMatrix(1, n, mxREAL);
+    mxArray* g2_array = mxCreateDoubleMatrix(1, n, mxREAL);
+    double* g1 = mxGetDoubles(g1_array);
+    double* g2 = mxGetDoubles(g2_array);
     args.run([&] {
         std::unique_ptr<DMBase> dm(create_dm());
         ExtArray g1_ext(ExtArray::shared_noowner(g1), n);
@@ -254,20 +264,21 @@ void mex_compute_pdf(const MexArgs& args, F create_dm, int n, bool mnorm,
         dm->pdfseq(n, g1_ext, g2_ext);
         if (mnorm) dm->mnorm(g1_ext, g2_ext);
     });
+    mex_set_outputs(nlhs, plhs, g1_array, g2_array);
 }
 
 
 /* Draws n first-passage times and bounds (true = upper) from the model
- * returned by create_dm() into new 1 x n arrays plhs[0] and plhs[1], with a
- * random seed if seed is 0. */
+ * returned by create_dm() into new 1 x n arrays t and b, with a random seed
+ * if seed is 0, and returns them as the nlhs outputs plhs. */
 template <typename F>
 void mex_draw_samples(const MexArgs& args, F create_dm, int n, int seed,
-                      mxArray* plhs[])
+                      int nlhs, mxArray* plhs[])
 {
-    plhs[0] = mxCreateDoubleMatrix(1, n, mxREAL);
-    plhs[1] = mxCreateLogicalMatrix(1, n);
-    double* t = mxGetDoubles(plhs[0]);
-    mxLogical* b = mxGetLogicals(plhs[1]);
+    mxArray* t_array = mxCreateDoubleMatrix(1, n, mxREAL);
+    mxArray* b_array = mxCreateLogicalMatrix(1, n);
+    double* t = mxGetDoubles(t_array);
+    mxLogical* b = mxGetLogicals(b_array);
     args.run([&] {
         std::unique_ptr<DMBase> dm(create_dm());
         DMBase::rngeng_t rngeng;
@@ -279,6 +290,7 @@ void mex_draw_samples(const MexArgs& args, F create_dm, int n, int seed,
             b[i] = s.upper_bound();
         }
     });
+    mex_set_outputs(nlhs, plhs, t_array, b_array);
 }
 
 #endif  // MEX_HELPER_H
