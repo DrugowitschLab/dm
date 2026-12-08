@@ -3,7 +3,8 @@
  * All rights reserved.
  * See the file LICENSE for licensing information.
  *   
- * ddm_ftp_lib.h
+ * ddm_fpt_lib.h - First-passage time densities and sampling of drift-diffusion
+ *                models.
  **/
 
 #ifndef DDM_FPT_LIB_H
@@ -37,7 +38,7 @@ public:
     typedef std::shared_ptr<value_t> data_t;
     typedef int size_t;
 
-    // turns value_t array into shared_prt<value_t> with ownership
+    // turns value_t array into shared_ptr<value_t> with ownership
     static data_t shared_owner(value_t* x)
     { return data_t(x, [](value_t* p) { delete[] p; }); }
 
@@ -192,10 +193,10 @@ public:
     // functions to sample first-passage times and choices
     virtual DMSample rand(rngeng_t& rngeng);
 
-    /** normalising the mass, such that (sum(g1) + sum(g2) * delta_t = 1 
+    /** normalising the mass, such that dt (sum(g1) + sum(g2)) = 1
      *
      * Function makes sure that g1(t) >= 0, g2(t) >= 0, for all t, and that
-     * (sum(g1) + sum(g2) * delta_t) = 1. It does so by adding missing mass to
+     * dt (sum(g1) + sum(g2)) = 1. It does so by adding missing mass to
      * the last elements of g1 / g2, or by scaling g1 and g2 if there is excess
      * mass, such that the ratio sum(g1) / (sum(g1) + sum(g2)) (after removing
      * negative values) remains unchanged. If g1 and g2 contain no positive
@@ -203,7 +204,12 @@ public:
      */
     void mnorm(ExtArray& g1, ExtArray& g2) const;
 
-    // factory functions
+    // factory functions, returning a new model that the caller owns (e.g., by
+    // wrapping it in std::unique_ptr). The drift and bounds are given in steps
+    // of dt, starting at t = 0. In createw, drift gives the weights a(t), and k
+    // scales the drift. If invleak is not given (or infinite), the model is
+    // a perfect integrator without leak. Otherwise, it is a leaky integrator
+    // with inverse leak time constant invleak, even if invleak = 0.
     static DMBase* create(const ExtArray& drift, const ExtArray& bound,
                           value_t dt);
     static DMBase* createw(const ExtArray& drift, const ExtArray& bound,
@@ -475,8 +481,8 @@ private:
 };
 
 
-// diffusion model with time-varying drift / variance / bounds / leak / and known
-// bound derivatives
+// diffusion model with time-varying drift / variance / bounds, constant leak,
+// and known bound derivatives
 class DMGeneralLeakDeriv : public DMBase {
 public:
     DMGeneralLeakDeriv(const ExtArray& drift, const ExtArray& sig2,

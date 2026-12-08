@@ -178,7 +178,8 @@ DMBase::value_t DMBase::pdfl(value_t t)
 }
 
 
-// generic Euler-Maruyama Method implementation, assuming sig2=1, always
+// generic Euler-Maruyama simulation in steps of dt, assuming sig2 = 1; the
+// sampled first-passage times overshoot the bounds by O(sqrt(dt))
 DMSample DMBase::rand(rngeng_t& rngeng)
 {
     std::normal_distribution<value_t> randn;
@@ -828,7 +829,7 @@ void DMGeneralLeakDeriv::pdfseq(size_t n, ExtArray& g1, ExtArray& g2)
 
 DMSample DMGeneralLeakDeriv::rand(rngeng_t& rngeng)
 {
-    // dx = (- x(t)/tau(t) + mu(t)) dt + sig(t) dW
+    // dx = (mu(t) - invleak x(t)) dt + sig(t) dW
     std::normal_distribution<value_t> randn;
     value_t x = drift(0) * dt_ + sqrt_dt_ * std::sqrt(sig2(0)) * randn(rngeng);
     size_t n = 1;
