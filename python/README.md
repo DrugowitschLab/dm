@@ -15,7 +15,7 @@ pip install .
 
 in its root directory. Building requires a C++11 compiler. All other build requirements (NumPy, CMake, and the [scikit-build-core](https://scikit-build-core.readthedocs.io) build backend) are installed automatically. The package is configured in [pyproject.toml](../pyproject.toml), and its build in [CMakeLists.txt](CMakeLists.txt).
 
-The module supports free-threaded Python builds (3.13t and later) without re-enabling the global interpreter lock.
+The module supports free-threaded Python builds (3.13t and later, tested with 3.14t) without re-enabling the global interpreter lock.
 
 Note that this module is unrelated to [PyDDM](https://github.com/mwshinn/PyDDM), which (in some versions) is also imported as `ddm`.
 
@@ -34,7 +34,7 @@ Usage
 
 The module provides the following functions, which are also documented in their docstrings (e.g., `help(ddm.fpt)`). All arguments can be given by position or by keyword.
 
-Time-varying parameters, such as drifts and bounds, are given in steps of `dt`, starting at time 0. They can be scalars or 1D array-likes, such as NumPy arrays, lists, or tuples, of any numeric type. If they are shorter than required, their last element is repeated. Thus, a scalar or single-element array specifies a constant parameter. Parameters must not be empty or contain NaN.
+Time-varying parameters, such as drifts and bounds, are given in steps of `dt`, starting at time 0. They can be scalars or 1D array-likes, such as NumPy arrays, lists, or tuples, of real numbers (of any type that NumPy can convert to `float64`). If they are shorter than required, their last element is repeated. Thus, a scalar or single-element array specifies a constant parameter. Parameters must not be empty, and must only contain finite values (no NaN or infinity).
 
 ```Python
 (g1, g2) = ddm.fpt(mu, bound, dt, tmax, mnorm=False)
@@ -42,13 +42,13 @@ Time-varying parameters, such as drifts and bounds, are given in steps of `dt`, 
 
 computes the first-passage time densities of a diffusion model with drift `mu` and bounds at `-bound` and `bound`, with `bound[0] > 0`. The densities are computed in steps of `dt` until time `tmax`, and returned as NumPy arrays `g1` and `g2` for the upper and lower bound, respectively, for times `dt, 2 dt, ...`.
 
-If `mnorm` is true, the returned densities are normalised to integrate to 1. Missing mass, e.g., for first-passage times beyond `tmax`, is added to their last elements, and excess mass is removed by scaling them, such that the ratio between the probabilities of hitting either bound remains unchanged.
+If `mnorm` is true, negative densities (which can result from numerical errors) are set to 0, and the densities are normalised to integrate to 1. Missing mass, e.g., for first-passage times beyond `tmax`, is added to their last elements, and excess mass is removed by scaling them, such that the ratio between the probabilities of hitting either bound remains unchanged.
 
 ```Python
 (g1, g2) = ddm.fpt_w(a, k, bound, dt, tmax, mnorm=False)
 ```
 
-computes the first-passage time densities assuming weighted accumulation, `dx = a(t) (k a(t) dt + dW)`, with weights `a`. The scalar `k` determines the proportionality constant. `bound`, `dt`, `tmax` and `mnorm` are as for `fpt()`.
+computes the first-passage time densities assuming weighted accumulation, `dx = a(t) (k a(t) dt + dW)`, with weights `a`, where `a[0]` must not be 0. The finite scalar `k` determines the proportionality constant. `bound`, `dt`, `tmax` and `mnorm` are as for `fpt()`.
 
 ```Python
 (g1, g2) = ddm.fpt_full(mu, sig2, b_lo, b_up, b_lo_deriv, b_up_deriv, dt, tmax,
@@ -77,4 +77,4 @@ See [ddmmodule_example.py](ddmmodule_example.py) for an example that compares th
 
 ### Errors and threads
 
-Invalid arguments raise a `TypeError` or `ValueError`. All functions release the global interpreter lock (GIL) while computing, such that they can be called concurrently from multiple threads.
+Invalid arguments raise a `TypeError` or `ValueError`, or an `OverflowError` for integers that are too large, such as `n` or `seed` of 2**31 or larger. All functions release the global interpreter lock (GIL) while computing, such that they can be called concurrently from multiple threads.

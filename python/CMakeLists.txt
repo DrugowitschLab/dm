@@ -15,7 +15,7 @@ python_add_library(ddm MODULE WITH_SOABI
 target_link_libraries(ddm PRIVATE Python::NumPy)
 target_compile_features(ddm PRIVATE cxx_std_11)
 target_compile_definitions(ddm PRIVATE
-    DDM_VERSION="${SKBUILD_PROJECT_VERSION}"
+    DDM_VERSION="${SKBUILD_PROJECT_VERSION_FULL}"
     # built against NumPy 2, but also runs with NumPy >= 1.22
     NPY_TARGET_VERSION=NPY_1_22_API_VERSION)
 

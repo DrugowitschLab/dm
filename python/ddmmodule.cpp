@@ -12,6 +12,7 @@
 
 #include "../src/ddm_fpt_lib.h"
 
+#include <algorithm>
 #include <climits>
 #include <cmath>
 #include <exception>
@@ -47,7 +48,7 @@ private:
 /* Non-empty 1D array of doubles, converted from a Python object.
  *
  * Accepts scalars and any array-like object (NumPy arrays, lists, ...) whose
- * elements can be safely cast to double, and that contains no NaN. The data is
+ * elements can be safely cast to double, and that contains only finite values. The data is
  * copied only if needed to get a contiguous, aligned array of native doubles. */
 class InputArray {
 public:
@@ -72,8 +73,8 @@ public:
         }
         const double* data = static_cast<double*>(PyArray_DATA(a));
         for (npy_intp i = 0; i < size; ++i)
-            if (std::isnan(data[i])) {
-                PyErr_Format(PyExc_ValueError, "%s must not contain NaN", name);
+            if (!std::isfinite(data[i])) {
+                PyErr_Format(PyExc_ValueError, "%s must be finite (no NaN or inf)", name);
                 return false;
             }
         ext_ = ExtArray(ExtArray::shared_noowner(const_cast<double*>(data)),
@@ -155,8 +156,8 @@ bool run_without_gil(F f)
 
 bool check_dt(double dt)
 {
-    if (!(dt > 0.0)) {
-        PyErr_SetString(PyExc_ValueError, "dt needs to be larger than 0");
+    if (!(dt > 0.0 && std::isfinite(dt))) {
+        PyErr_SetString(PyExc_ValueError, "dt needs to be finite and larger than 0");
         return false;
     }
     return true;
@@ -175,7 +176,8 @@ bool check_dt_tmax(double dt, double t_max, int& n_max)
         PyErr_SetString(PyExc_ValueError, "tmax / dt is too large");
         return false;
     }
-    n_max = static_cast<int>(n_steps);
+    /* at least one step, even if tmax / dt underflows to 0 */
+    n_max = std::max(static_cast<int>(n_steps), 1);
     return true;
 }
 
@@ -279,6 +281,14 @@ static PyObject* ddmmod_fpt_w(PyObject* /* self */, PyObject* args, PyObject* ke
     if (!a.convert(a_obj, "a") || !bound.convert(bound_obj, "bound") ||
         !check_dt_tmax(dt, t_max, n_max) || !check_bound(bound[0]))
         return NULL;
+    if (!std::isfinite(k)) {
+        PyErr_SetString(PyExc_ValueError, "k needs to be finite");
+        return NULL;
+    }
+    if (a[0] == 0.0) {
+        PyErr_SetString(PyExc_ValueError, "a[0] must not be 0");
+        return NULL;
+    }
 
     OutputArrays g(n_max, NPY_DOUBLE, NPY_DOUBLE);
     if (!g) return NULL;
@@ -318,8 +328,8 @@ static PyObject* ddmmod_fpt_full(PyObject* /* self */, PyObject* args, PyObject*
             PyErr_SetString(PyExc_ValueError, "sig2 needs to be positive");
             return NULL;
         }
-    if (!(inv_leak >= 0.0)) {
-        PyErr_SetString(PyExc_ValueError, "inv_leak needs to be non-negative");
+    if (!(inv_leak >= 0.0 && std::isfinite(inv_leak))) {
+        PyErr_SetString(PyExc_ValueError, "inv_leak needs to be finite and non-negative");
         return NULL;
     }
 
@@ -407,8 +417,9 @@ PyDoc_STRVAR(fpt_doc,
 "\n"
 "Returns the tuple (g1, g2) of NumPy arrays with the densities at the upper\n"
 "and lower bound at times dt, 2 dt, ..., up to time tmax. If mnorm is true,\n"
-"the densities are normalised to integrate to 1, by adding the missing mass\n"
-"to their last elements, or by scaling them if there is excess mass.");
+"negative densities are set to 0, and the densities are normalised to\n"
+"integrate to 1, by adding the missing mass to their last elements, or by\n"
+"scaling them if there is excess mass.");
 
 PyDoc_STRVAR(fpt_w_doc,
 "fpt_w($module, /, a, k, bound, dt, tmax, mnorm=False)\n"
@@ -417,9 +428,9 @@ PyDoc_STRVAR(fpt_w_doc,
 "Computes the first-passage time densities for weighted accumulation.\n"
 "\n"
 "The diffusion model dx = a(t) (k a(t) dt + dW) starts at x = 0 and has\n"
-"bounds at -bound(t) and bound(t), with bound[0] > 0. a and bound are\n"
-"scalars or 1D array-likes (e.g., NumPy arrays or lists) in steps of dt,\n"
-"whose last element is repeated if they are shorter than the returned\n"
+"bounds at -bound(t) and bound(t), with bound[0] > 0 and a[0] != 0. a and\n"
+"bound are scalars or 1D array-likes (e.g., NumPy arrays or lists) in steps\n"
+"of dt, whose last element is repeated if they are shorter than the returned\n"
 "densities.\n"
 "\n"
 "Returns the tuple (g1, g2) of NumPy arrays with the densities at the upper\n"

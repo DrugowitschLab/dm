@@ -14,6 +14,7 @@ import subprocess
 import sys
 import sysconfig
 import threading
+import time
 from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
@@ -183,10 +184,19 @@ def test_fpt_varying_bound_vs_fpt_full(mu):
 
 @pytest.mark.parametrize("dt, tmax", [(0.0, 1.0), (-0.1, 1.0), (np.nan, 1.0),
                                       (0.1, 0.0), (0.1, -1.0), (0.1, np.nan),
-                                      (0.1, np.inf), (1e-9, 10.0)])
+                                      (0.1, np.inf), (1e-9, 10.0), (np.inf, 1.0)])
 def test_fpt_invalid_dt_tmax(dt, tmax):
     with pytest.raises(ValueError):
         ddm.fpt(arr(0.5), arr(1.0), dt, tmax)
+
+
+@pytest.mark.parametrize("mnorm", [False, True])
+def test_fpt_tmax_below_dt_gives_one_step(mnorm):
+    # tmax / dt underflows to 0, but densities are still returned for one step
+    for g in (ddm.fpt(arr(0.5), arr(1.0), 1e308, 1e-300, mnorm),
+              ddm.fpt_w(arr(1.0), 0.5, arr(1.0), 1e308, 1e-300, mnorm),
+              ddm.fpt_full(*full_args(), 1e308, 1e-300, 0.0, mnorm)):
+        assert g[0].shape == g[1].shape == (1,)
 
 
 @pytest.mark.parametrize("x, msg", [(np.ones((2, 2)), "scalar or 1D"),
@@ -204,15 +214,28 @@ def test_fpt_invalid_array_type(x):
         ddm.fpt(x, arr(1.0), 0.01, 1.0)
 
 
-@pytest.mark.parametrize("x", [np.nan, [0.5, np.nan], [None]])
-def test_fpt_nan(x):
-    with pytest.raises(ValueError, match="mu must not contain NaN"):
+@pytest.mark.parametrize("x", [np.nan, [0.5, np.nan], [None], np.inf, [0.5, -np.inf]])
+def test_fpt_not_finite(x):
+    with pytest.raises(ValueError, match="mu must be finite"):
         ddm.fpt(x, arr(1.0), 0.01, 1.0)
-    with pytest.raises(ValueError, match="bound must not contain NaN"):
+    with pytest.raises(ValueError, match="bound must be finite"):
         ddm.fpt(arr(0.5), [1.0] + list(np.atleast_1d(x)), 0.01, 1.0)
 
 
-@pytest.mark.parametrize("bound", [0.0, -1.0, [0.0, 1.0], -np.inf])
+@pytest.mark.parametrize("x", [np.nan, np.inf])
+def test_rand_not_finite(x):
+    # would otherwise not terminate, as no bound is reached
+    with pytest.raises(ValueError, match="bound must be finite"):
+        ddm.rand_sym(arr(0.5), arr(x), 0.01, 3, 1)
+    with pytest.raises(ValueError, match="mu must be finite"):
+        ddm.rand_sym(arr(x), arr(1.0), 0.01, 3, 1)
+    with pytest.raises(ValueError, match="b_up must be finite"):
+        ddm.rand_asym(arr(0.5, 0.5), arr(-1.0), arr(x), 0.01, 3, 1)
+    with pytest.raises(ValueError, match="dt"):
+        ddm.rand_sym(arr(0.5, 0.5), arr(1.0), x, 3, 1)
+
+
+@pytest.mark.parametrize("bound", [0.0, -1.0, [0.0, 1.0], [-0.5, 1.0]])
 def test_fpt_invalid_bound(bound):
     with pytest.raises(ValueError, match=r"bound\[0\]"):
         ddm.fpt(arr(0.5), bound, 0.01, 1.0)
@@ -292,6 +315,12 @@ def test_fpt_w_errors():
         ddm.fpt_w(arr(1.0), 0.5, arr(0.0), 0.1, 1.0)
     with pytest.raises(ValueError, match="a must not be empty"):
         ddm.fpt_w([], 0.5, arr(1.0), 0.1, 1.0)
+    for k in (np.nan, np.inf):
+        with pytest.raises(ValueError, match="k needs to be finite"):
+            ddm.fpt_w(arr(1.0), k, arr(1.0), 0.1, 1.0)
+    for a in (0.0, [0.0, 1.0]):
+        with pytest.raises(ValueError, match=r"a\[0\] must not be 0"):
+            ddm.fpt_w(a, 0.5, arr(1.0), 0.1, 1.0)
 
 
 def test_fpt_w_array_likes():
@@ -384,7 +413,7 @@ def test_fpt_full_invalid_sig2(sig2):
         ddm.fpt_full(mu, sig2, b_lo, b_up, d_lo, d_up, 0.01, 1.0)
 
 
-@pytest.mark.parametrize("inv_leak", [-0.5, np.nan])
+@pytest.mark.parametrize("inv_leak", [-0.5, np.nan, np.inf])
 def test_fpt_full_invalid_leak(inv_leak):
     with pytest.raises(ValueError, match="inv_leak"):
         ddm.fpt_full(*full_args(), 0.01, 1.0, inv_leak)
@@ -527,16 +556,22 @@ def test_concurrent_calls_match_serial_calls():
 
 def test_gil_released_during_computation():
     # while a long computation runs in another thread, this thread can run
-    # Python code only if the computation released the GIL
+    # Python code without long interruptions only if the computation released
+    # the GIL; otherwise, this thread stalls for the whole computation
     dt = 0.0005
     bound = 1.0 + 0.5 * np.exp(-np.arange(20000) * dt)
     worker = threading.Thread(target=ddm.fpt, args=(arr(0.1), bound, dt, 10.0))
-    iterations = 0
+    start = last = time.perf_counter()
+    max_gap = 0.0
     worker.start()
     while worker.is_alive():
-        iterations += 1
+        now = time.perf_counter()
+        max_gap = max(max_gap, now - last)
+        last = now
     worker.join()
-    assert iterations > 1000
+    duration = time.perf_counter() - start
+    assert duration > 0.05, "computation too short to test GIL release"
+    assert max_gap < 0.25 * duration
 
 
 # ---------------------------------------------------------------------------
