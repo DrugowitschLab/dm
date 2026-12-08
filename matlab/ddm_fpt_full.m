@@ -1,49 +1,48 @@
-function [g1, g2] = ddm_fpt_full(mu, sig2, b_lo, b_up, b_lo_deriv, b_up_deriv, ...
-                        delta_t, t_max, inv_leak)
-% computes the diffusion model first-passage time distributions
+function [g1, g2] = ddm_fpt_full(mu, sig2, b_lo, b_up, b_lo_deriv, ...
+                                  b_up_deriv, delta_t, t_max, varargin)
+% computes first-passage time densities of general diffusion models
 %
-% The applied method is described in Smith (2000) "Stochastic Dynamic
-% Models of Response Time and Accuracy: A Foundational Primer" and other
-% sources. Drift rate, bounds, and diffusion variance are allowed to vary
-% over time.
+% [g1, g2] = ddm_fpt_full(mu, sig2, b_lo, b_up, b_lo_deriv, b_up_deriv, ...
+%                         delta_t, t_max[, inv_leak])
 %
-% [g1, g2] = ddm_fpt_full(mu, sig2, b_lo, b_up, b_lo_deriv, b_up_deriv,
-%                         delta_t, t_max, [inv_leak])
+% computes the first-passage time densities of the diffusion model
 %
-% mu, ..., b_up_deriv are all vectors in steps of delta_t. mu and sig2 are
-% the drift rate and variance, respectively. b_lo and b_up are the location
-% of the lower and upper bound, and b_lo_deriv and b_up_deriv are their
-% time derivatives. t_max is the maximum time up until which the first-passage
-% time distributions are evaluated. g1 and g2 hold the probability
-% densities of hitting the upper and lower bound, respectively, in steps of
-% delta_t up to and including t_max. If the given vectors are shorter than
-% t_max, their last element is replicated (except for b_lo_deriv /
-% b_up_deriv, whose last element is set to 0).
+% dx / dt = - inv_leak x(t) + mu(t) + sqrt(sig2(t)) eta(t),
 %
-% If inv_leak is given, a leaky integator rather than a non-leaky one is
-% assumed. In this case, inv_leak is 1 / leak time constant. The non-leaky
-% case is the same as inv_leak = 0, but uses a different algorithm to
-% compute the probability densities.
+% with x(0) = 0, where eta is zero-mean unit-variance white noise, and the
+% lower and upper bound at b_lo(t) and b_up(t), with b_lo(1) < 0 < b_up(1).
+% mu and sig2 > 0 are the drift and diffusion variance over time in steps of
+% delta_t, and b_lo_deriv and b_up_deriv are the time derivatives of the
+% bounds. g1 and g2 are 1 x n vectors with the probability densities of
+% hitting the upper and lower bound, respectively, at times delta_t,
+% 2 delta_t, ..., n delta_t, where n = max(1, ceil(t_max / delta_t)).
 %
-% The assumed model is
+% Vector arguments are row or column vectors in steps of delta_t, starting at
+% time 0. If they are shorter than required, their last element is repeated,
+% such that scalars specify constant parameters. Only b_lo_deriv and
+% b_up_deriv are instead assumed to be 0 beyond their length. All arguments
+% can be of any real numeric type, and must only contain finite values.
 %
-% dx / dt = - inv_leak * x(t) + mu(t) + sqrt(sig2(t)) eta(t)
+% The optional inv_leak >= 0 is the inverse time constant of leaky
+% integration, and defaults to 0. If inv_leak = 0, a different algorithm is
+% used than for inv_leak > 0.
 %
-% where eta is zero-mean unit variance white noise. The bound is on x.
-% inv_leak defaults to 0 if not given.
-%
+% The densities are found by solving an integral equation, as described in
+% Smith (2000) "Stochastic Dynamic Models of Response Time and Accuracy: A
+% Foundational Primer", J Math Psych 44, 408-463.
 %
 % [g1, g2] = ddm_fpt_full(..., 'mnorm', 'yes')
 %
-% Causes both g1 and g2 to be normalised such that the densities integrate
-% to 1. The normalisation is performed by adding all missing mass to the
-% last element of g1 / g2, or by scaling g1 and g2 if there is excess mass,
-% such that the proportion of the mass in g1 and g2 remains unchanged. This is useful if there is some significant portion
-% of the mass expected to occur after t_max. By default, 'mnorm' is set to
-% 'no'.
+% normalises g1 and g2 such that the densities integrate to 1. To do so,
+% negative densities, which can result from numerical errors, are set to 0.
+% Then, any missing mass, e.g., due to first-passage times beyond t_max, is
+% added to the last elements of g1 and g2, and any excess mass is removed by
+% scaling g1 and g2, such that the proportion of the mass in g1 and g2 remains
+% unchanged. If g1 and g2 contain no mass, this proportion is undefined, and
+% the mass is split equally between them. By default, 'mnorm' is 'no'.
 %
 % Copyright (c) 2013, 2014 Jan Drugowitsch
 % All rights reserved.
 % See the file LICENSE for licensing information.
 
-error('Not implemented as M-file. Make sure that mex file is compiled');
+error('Not implemented as M-file; compile the MEX file with build_mex');

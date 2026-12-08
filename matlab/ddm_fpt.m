@@ -1,54 +1,50 @@
-function [g1, g2] = ddm_fpt(mu, bound, delta_t, t_max)
-%% [g1, g2] = ddm_fpt(mu, bound, delta_t, t_max, ...)
+function [g1, g2] = ddm_fpt(mu, bound, delta_t, t_max, varargin)
+% computes first-passage time densities for symmetric bounds
 %
-% computing the diffusion model first-passage times as described in Smith
-% (2000) "Stochastic Dynamic Models of Response Time and  Accurary: A
-% Foundational Primer" and other sources. Both the drift rate and the
-% (symmetric) bound can vary over time. A variant for weighted accumulation
-% is also provided.
+% [g1, g2] = ddm_fpt(mu, bound, delta_t, t_max)
 %
+% computes the first-passage time densities of the diffusion model
 %
-% [g1, g2] = ddm_fpt(mu, bound, delta_t, t_max, ...)
+% dx / dt = mu(t) + eta(t),
 %
-% mu and bound are vectors of drift rates and bound height over time, in
-% steps of delta_t. t_max is the maximum time up until which the first-passage
-% time distributions are evaluated. g1 and g2 hold the probability densities of
-% hitting the upper bound and lower bound, respectively, in steps of delta_t
-% up to and including t_max. If the vectors mu and bound are shorter than
-% t_max, their last elements replicated.
+% with x(0) = 0, where eta is zero-mean unit-variance white noise, and bounds
+% at -bound(t) and bound(t), with bound(1) > 0. mu and bound are the drift and
+% bound over time in steps of delta_t. g1 and g2 are 1 x n vectors with the
+% probability densities of hitting the upper and lower bound, respectively, at
+% times delta_t, 2 delta_t, ..., n delta_t, where n = max(1, ceil(t_max /
+% delta_t)).
 %
-% The assumed model is
+% Vector arguments are row or column vectors in steps of delta_t, starting at
+% time 0. If they are shorter than required, their last element is repeated,
+% such that scalars specify constant parameters. All arguments can be of any
+% real numeric type, and must only contain finite values.
 %
-% dx / dt = mu(t) + eta(t)
+% The densities are found by solving an integral equation, as described in
+% Smith (2000) "Stochastic Dynamic Models of Response Time and Accuracy: A
+% Foundational Primer", J Math Psych 44, 408-463. More efficient methods are
+% used if mu, or both mu and bound, are constant (i.e., scalars).
 %
-% where eta is zero-mean unit variance white noise. The bound is on x and -x.
+% [g1, g2] = ddm_fpt(a, bound, delta_t, t_max, k)
 %
-% The method uses more efficient methods of computing the first-passage time
-% density if either mu is constant (i.e. given as a scalar) or both mu and
-% the bound are constant.
+% computes the first-passage time densities for weighted accumulation, with
+% weights a(t), with a(1) ~= 0, and the scalar proportionality constant k,
+% assuming the model
 %
-% 
-% [g1, g2] = ddm_fpt(a, bound, delta_t, t_max, k, ...)
-%
-% Performs weighted accumulation with weights given by vector a. k is a scalar
-% that determines the proportionality constant. The assumed model is
-%
-% dz / dt = k a(t) + eta(t)
-% dx / dt = a(t) dz / dt
-%
-% The bound is on x and -x.
-%
+% dz / dt = k a(t) + eta(t),
+% dx / dt = a(t) dz / dt.
 %
 % [g1, g2] = ddm_fpt(..., 'mnorm', 'yes')
 %
-% Causes both g1 and g2 to be normalised such that the densities integrate to
-% 1. The normalisation is performed by adding all missing mass to the last
-% element of g1 / g2, or by scaling g1 and g2 if there is excess mass, such
-% that the proportion of the mass in g1 and g2 remains unchanged. This is useful if there is some significant portion of
-% the mass expected to occur after t_max. By default, 'mnorm' is set to 'no'.
+% normalises g1 and g2 such that the densities integrate to 1. To do so,
+% negative densities, which can result from numerical errors, are set to 0.
+% Then, any missing mass, e.g., due to first-passage times beyond t_max, is
+% added to the last elements of g1 and g2, and any excess mass is removed by
+% scaling g1 and g2, such that the proportion of the mass in g1 and g2 remains
+% unchanged. If g1 and g2 contain no mass, this proportion is undefined, and
+% the mass is split equally between them. By default, 'mnorm' is 'no'.
 %
 % Copyright (c) 2013, 2014 Jan Drugowitsch
 % All rights reserved.
 % See the file LICENSE for licensing information.
 
-error('Not implemented as M-file. Make sure that mex file is complied');
+error('Not implemented as M-file; compile the MEX file with build_mex');

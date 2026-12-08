@@ -1,32 +1,37 @@
 function [t, b] = ddm_rand_asym(mu, b_lo, b_up, delta_t, n, seed)
-%% [t, b] = ddm_rand_asym(mu, b_lo, b_up, delta_t, n[, seed])
+% draws first-passage times and bounds for asymmetric bounds
 %
-% draw first-passage time samples and boundaries from diffusion model with
-% asymmetric boundaries.
+% [t, b] = ddm_rand_asym(mu, b_lo, b_up, delta_t, n[, seed])
 %
-% [t, b] = ddm_rand_sym(mu, b_lo, b_up, delta_t, n[, seed])
+% draws n samples of first-passage times and bounds from the diffusion model
 %
-% mu, b_lo, and b_up are vectors of drift rates and lower and upper bound
-% heights over time, in steps of delta_t. n is the number of samples to draw.
-% If seed is given at not 0, it is used as the seed for the random number
-% generator.
+% dx / dt = mu(t) + eta(t),
 %
-% The assumed model is
+% with x(0) = 0, where eta is zero-mean unit-variance white noise, and the
+% lower and upper bound at b_lo(t) and b_up(t), with b_lo(1) < 0 < b_up(1). mu,
+% b_lo, and b_up are the drift and bounds over time in steps of delta_t.
 %
-% dx / dt = mu(t) + eta(t)
+% Vector arguments are row or column vectors in steps of delta_t, starting at
+% time 0. If they are shorter than required, their last element is repeated,
+% such that scalars specify constant parameters. All arguments can be of any
+% real numeric type, and must only contain finite values.
 %
-% where eta is zero-mean unit variance white noise. The bounds are at b_lo
-% and b_up.
+% The returned t and b are 1 x n vectors of first-passage times, and logicals
+% that are true if the upper bound was hit. If seed is given and not 0, it
+% is used as the seed for the random number generator, and a random seed is
+% used otherwise.
 %
-% The returned t and b are a vector of first-passage times, and booleans about
-% which bound (true = upper) was hit. Both vectors are of size n.
-%
-% The method uses more efficient methods of computing the first-passage time
-% density if either mu is constant (i.e. given as a scalar) or both mu and
-% the bound are constant.
+% Unless stated otherwise, samples are drawn by simulating trajectories in
+% steps of delta_t, using the Euler-Maruyama method. As these trajectories
+% only detect bound crossings at multiples of delta_t, they overshoot the
+% bounds, which biases first-passage times upwards by O(sqrt(delta_t)). If mu,
+% b_lo and b_up are constant (i.e., scalars), samples are instead drawn exactly
+% by the much faster method described in Drugowitsch (2016) "Fast and accurate
+% Monte Carlo sampling of first-passage times from Wiener diffusion models",
+% Sci Rep 6, 20490.
 %
 % Copyright (c) 2013, 2014 Jan Drugowitsch
 % All rights reserved.
 % See the file LICENSE for licensing information.
 
-error('Not implemented as M-file. Make sure that mex file is complied');
+error('Not implemented as M-file; compile the MEX file with build_mex');
