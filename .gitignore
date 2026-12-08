@@ -1,0 +1,28 @@
+# C/C++ build outputs
+*.o
+*.so
+*.dylib
+*.dll
+src/test_ddm_fpt_lib
+
+# MATLAB MEX binaries
+*.mex
+*.mexa64
+*.mexmaci64
+*.mexmaca64
+*.mexw32
+*.mexw64
+
+# Python build outputs
+python/build/
+python/dist/
+*.egg-info/
+*.pyd
+__pycache__/
+
+# LaTeX byproducts
+*.dvi
+texput.log
+
+# OS files
+.DS_Store
