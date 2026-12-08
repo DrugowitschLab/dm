@@ -27,7 +27,6 @@
  */
 
 #include "mex.h"
-#include "matrix.h"
 
 #include "mex_helper.h"
 #include "../src/ddm_fpt_lib.h"

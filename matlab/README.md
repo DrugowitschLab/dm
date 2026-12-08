@@ -59,10 +59,12 @@ for f in ddm_fpt ddm_fpt_full ddm_rand_sym ddm_rand_asym ddm_rand_full; do
 done
 ```
 
-which creates the files `ddm_*.mex`, and run the example script by
+which creates the files `ddm_*.mex`. The example script plots its results in figure windows. To run it and keep Octave open to view these figures, use
 
 ```Shell
-octave --no-gui --eval "ddm_fpt_example"
+octave --persist --eval "ddm_fpt_example"
 ```
+
+or call `ddm_fpt_example` at the Octave prompt.
 
 Alternatively, the MEX functions can be compiled at the Octave prompt with `mex ddm_fpt.cpp ../src/ddm_fpt_lib.cpp`, and so on. Note that Octave is not MATLAB: passing these tests does not guarantee that the MEX functions compile and run correctly in MATLAB.
