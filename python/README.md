@@ -19,6 +19,16 @@ The module supports free-threaded Python builds (3.13t and later) without re-ena
 
 Note that this module is unrelated to [PyDDM](https://github.com/mwshinn/PyDDM), which (in some versions) is also imported as `ddm`.
 
+Testing
+-------
+
+The tests in [tests/](tests/) use [pytest](https://pytest.org). To run them, install the module with its test dependencies, and call `pytest` in the repository root:
+
+```Shell
+pip install .[test]
+pytest
+```
+
 Usage
 -----
 

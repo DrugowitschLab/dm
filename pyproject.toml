@@ -21,6 +21,9 @@ classifiers = [
     "Topic :: Scientific/Engineering",
 ]
 
+[project.optional-dependencies]
+test = ["pytest>=7"]
+
 [project.urls]
 Homepage = "https://github.com/jdrugo/dm"
 
@@ -31,3 +34,8 @@ cmake.source-dir = "python"
 # source distribution: only the library sources of src/, no MATLAB interface
 sdist.exclude = ["matlab/", "src/", ".gitignore"]
 sdist.include = ["src/ddm_fpt_lib.h", "src/ddm_fpt_lib.cpp"]
+
+[tool.pytest.ini_options]
+testpaths = ["python/tests"]
+# test the installed module, rather than importing from the source tree
+addopts = ["--import-mode=importlib"]
