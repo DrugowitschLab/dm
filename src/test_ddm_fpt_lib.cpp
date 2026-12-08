@@ -767,6 +767,32 @@ void test_rand_fast()
     check_samples("asym. bounds, drift = 2, bounds = -1, 0.6", s, p.p_up, p.t_mean);
     check_sample_cum_up("asym. bounds", s, 0.1, p.cum_up[0]);
     check_sample_cum_up("asym. bounds", s, 0.5, p.cum_up[1]);
+    // mirrored, with negative drift
+    DMConstDriftConstABound dmneg(-2.0, -0.6, 1.0, dt);
+    s = sample_stats(dmneg, n, 1234);
+    p = pdf_stats(dmneg, 20.0, {0.1, 0.5});
+    check_samples("asym. bounds, drift = -2, bounds = -0.6, 1", s, p.p_up, p.t_mean);
+    check_sample_cum_up("asym. bounds, negative drift", s, 0.1, p.cum_up[0]);
+    check_sample_cum_up("asym. bounds, negative drift", s, 0.5, p.cum_up[1]);
+
+    // sampler choice depends on |drift|, and samples are symmetric in drift
+    check("|drift| >= 1 uses inverse-normal sampler",
+          dynamic_cast<FastDMSamplingInvNorm*>(FastDMSamplingBase::create(1.5).get()) != nullptr &&
+          dynamic_cast<FastDMSamplingInvNorm*>(FastDMSamplingBase::create(-1.5).get()) != nullptr &&
+          dynamic_cast<FastDMSamplingInvNorm*>(FastDMSamplingBase::create(-1.0).get()) != nullptr);
+    check("|drift| < 1 uses normal/exponential sampler",
+          dynamic_cast<FastDMSamplingNormExp*>(FastDMSamplingBase::create(0.5).get()) != nullptr &&
+          dynamic_cast<FastDMSamplingNormExp*>(FastDMSamplingBase::create(-0.5).get()) != nullptr &&
+          dynamic_cast<FastDMSamplingNormExp*>(FastDMSamplingBase::create(-0.999).get()) != nullptr);
+    bool same = true;
+    for (double drift : {0.5, 1.5}) {
+        auto pos = FastDMSamplingBase::create(drift);
+        auto neg = FastDMSamplingBase::create(-drift);
+        std::mt19937 rng_pos(1234), rng_neg(1234);
+        for (int i = 0; i < 1000; ++i)
+            same = same && pos->rand(rng_pos) == neg->rand(rng_neg);
+    }
+    check("samplers for drift and -drift produce identical samples", same);
 }
 
 

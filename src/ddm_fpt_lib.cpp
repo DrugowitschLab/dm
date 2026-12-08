@@ -55,7 +55,9 @@ ExtArray ExtArray::deriv(value_t dt) const
 std::unique_ptr<FastDMSamplingBase> FastDMSamplingBase::create(
     FastDMSamplingBase::value_t drift)
 {
-    if (drift >= 1.0)
+    // both samplers only depend on |drift|, and the inverse-normal proposal
+    // is more efficient for |drift| >= 1
+    if (std::fabs(drift) >= 1.0)
         return std::unique_ptr<FastDMSamplingBase>(new FastDMSamplingInvNorm(drift));
     else
         return std::unique_ptr<FastDMSamplingBase>(new FastDMSamplingNormExp(drift));

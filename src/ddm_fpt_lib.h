@@ -95,6 +95,8 @@ public:
 
     virtual value_t rand(rngeng_t& rngeng) = 0;
 
+    // returns sampler for first-passage times with given drift and bounds at
+    // -1 and 1, in normalised time; chooses the sampler based on |drift|
     static std::unique_ptr<FastDMSamplingBase> create(value_t drift);
 
 protected:
