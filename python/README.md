@@ -6,23 +6,23 @@ The Python module `ddm` provides first-passage time densities and samples of dri
 Installation
 ------------
 
-The Python module `ddm` requires Python 3.9 or later, and NumPy 1.22 or later. It can be built and installed directly from GitHub by
+The module requires Python 3.9 or later, and NumPy 1.22 or later. It can be built and installed directly from GitHub with
 
 ```Shell
 pip install git+https://github.com/DrugowitschLab/dm
 ```
 
-or, from a local copy of the repository, by calling
+or from a local copy of the repository with
 
 ```Shell
 pip install .
 ```
 
-in its root directory. Building requires a C++11 compiler. All other build requirements (NumPy, CMake, and the [scikit-build-core](https://scikit-build-core.readthedocs.io) build backend) are installed automatically. The package is configured in [pyproject.toml](../pyproject.toml), and its build in [CMakeLists.txt](CMakeLists.txt).
+in the repository's root directory. Building requires a C++11 compiler. All other build requirements (NumPy, CMake, and the [scikit-build-core](https://scikit-build-core.readthedocs.io) build backend) are installed automatically. The package is configured in [pyproject.toml](../pyproject.toml), and its build in [CMakeLists.txt](CMakeLists.txt).
 
-The module supports free-threaded Python builds (3.13t and later, tested with 3.14t) without re-enabling the global interpreter lock.
+The module supports free-threaded Python builds (3.13t and later, tested with 3.14t) without re-enabling the global interpreter lock (GIL).
 
-Note that this module is unrelated to [PyDDM](https://github.com/mwshinn/PyDDM), which (in some versions) is also imported as `ddm`.
+Note that this module is unrelated to [PyDDM](https://github.com/mwshinn/PyDDM), which some of its versions also import as `ddm`.
 
 Testing
 -------
@@ -47,26 +47,26 @@ Time-varying parameters, such as drifts and bounds, are given in steps of `dt`, 
 
 computes the first-passage time densities of a diffusion model with drift `mu` and bounds at `-bound` and `bound`, with `bound[0] > 0`. The densities are computed in steps of `dt` until time `tmax`, and returned as NumPy arrays `g1` and `g2` for the upper and lower bound, respectively, for times `dt, 2 dt, ..., n dt`, with `n = max(1, ceil(tmax / dt))`.
 
-If `mnorm` is true, negative densities (which can result from numerical errors) are set to 0, and the densities are normalised to integrate to 1. Missing mass, e.g., for first-passage times beyond `tmax`, is added to their last elements, and excess mass is removed by scaling them, such that the ratio between the probabilities of hitting either bound remains unchanged. If the densities are all zero, this ratio is undefined, and the mass is split equally between both bounds.
+If `mnorm` is true, negative densities (which can result from numerical errors) are set to 0, and the densities are normalised such that their sum times `dt` is 1. Missing mass, e.g., for first-passage times beyond `tmax`, is added to their last elements, and excess mass is removed by scaling them, such that the ratio between the probabilities of hitting either bound remains unchanged. If the densities are all zero, this ratio is undefined, and the mass is split equally between both bounds.
 
 ```Python
 (g1, g2) = ddm.fpt_w(a, k, bound, dt, tmax, mnorm=False)
 ```
 
-computes the first-passage time densities assuming weighted accumulation, `dx = a(t) (k a(t) dt + dW)`, with weights `a`, which can be 0 at some or all times. The finite scalar `k` determines the proportionality constant. `bound`, `dt`, `tmax` and `mnorm` are as for `fpt()`.
+computes the first-passage time densities of weighted accumulation, `dx = a(t) (k a(t) dt + dW)`, with weights `a`, which can be 0 at some or all times, and with the finite scalar `k` that scales the drift. `bound`, `dt`, `tmax` and `mnorm` are as for `fpt()`.
 
 ```Python
 (g1, g2) = ddm.fpt_full(mu, sig2, b_lo, b_up, b_lo_deriv, b_up_deriv, dt, tmax,
                         inv_leak=0.0, mnorm=False)
 ```
 
-computes the first-passage time densities for drift `mu`, diffusion variance `sig2` (positive), lower and upper bounds `b_lo` and `b_up` (with `b_lo[0] < 0 < b_up[0]`), and their time derivatives `b_lo_deriv` and `b_up_deriv`. As for all parameters, the last elements of `b_lo_deriv` and `b_up_deriv` are repeated if they are shorter than required (whereas the MATLAB interface assumes zero derivatives beyond their length). If given and positive, the finite `inv_leak` is the inverse time constant of leaky integration, `dx = (mu(t) - inv_leak x) dt + sqrt(sig2(t)) dW`. `dt`, `tmax` and `mnorm` are as for `fpt()`.
+computes the first-passage time densities for drift `mu`, diffusion variance `sig2` (positive), lower and upper bounds `b_lo` and `b_up` (with `b_lo[0] < 0 < b_up[0]`), and their time derivatives `b_lo_deriv` and `b_up_deriv`. As for all parameters, the last elements of `b_lo_deriv` and `b_up_deriv` are repeated if they are shorter than required (whereas the MATLAB interface assumes zero derivatives beyond their length). The finite and non-negative `inv_leak` is the inverse time constant of leaky integration, `dx = (mu(t) - inv_leak x) dt + sqrt(sig2(t)) dW`, where `inv_leak = 0` (the default) results in no leak. `dt`, `tmax` and `mnorm` are as for `fpt()`.
 
 ```Python
 (t, b) = ddm.rand_sym(mu, bound, dt, n, seed=0)
 ```
 
-draws `n` first-passage time and bound samples from a diffusion model with drift `mu` and bounds at `-bound` and `bound`, with `bound[0] > 0`. If `mu` and `bound` are constant (i.e., scalars or of size 1), fast exact sampling is used. Otherwise, trajectories are simulated by the Euler–Maruyama method in steps of `dt`. As these trajectories only detect bound crossings at multiples of `dt`, they overshoot the bounds, which biases the first-passage times upwards by O(sqrt(`dt`)).
+draws `n` first-passage time and bound samples from a diffusion model with drift `mu` and bounds at `-bound` and `bound`, with `bound[0] > 0`. If `mu` and `bound` are constant (i.e., scalars or of size 1), fast exact sampling is used. Otherwise, trajectories are simulated by the Euler–Maruyama method in steps of `dt`. As bound crossings are only detected at multiples of `dt`, the trajectories overshoot the bounds, which biases the first-passage times upwards by O(sqrt(`dt`)).
 
 The integer `seed` sets the random number generator seed, such that samples are reproducible for the same seed. If it is 0, the random number generator is seeded from the system's random source.
 
@@ -76,10 +76,10 @@ The returned `t` and `b` are NumPy arrays of size `n` and of type float and bool
 (t, b) = ddm.rand_asym(mu, b_lo, b_up, dt, n, seed=0)
 ```
 
-performs the same sampling as `rand_sym()`, only for asymmetric bounds `b_lo` and `b_up`, with `b_lo[0] < 0 < b_up[0]`. If `mu`, `b_lo` and `b_up` are all constant, fast exact sampling is used.
+performs the same sampling as `rand_sym()`, but for asymmetric bounds `b_lo` and `b_up`, with `b_lo[0] < 0 < b_up[0]`. If `mu`, `b_lo` and `b_up` are all constant, fast exact sampling is used.
 
 See [ddmmodule_example.py](ddmmodule_example.py) for an example that compares the results of these functions with analytical values.
 
 ### Errors and threads
 
-Invalid arguments raise a `TypeError` or `ValueError`, or an `OverflowError` for integers that are too large, such as `n` or `seed` of 2**31 or larger. If the computation itself fails, a `MemoryError` or `RuntimeError` is raised. All functions release the global interpreter lock (GIL) while computing, such that they can be called concurrently from multiple threads.
+Invalid arguments raise a `TypeError` or `ValueError`, or an `OverflowError` for integers that are too large, such as `n` or `seed` of 2**31 or larger. If the computation itself fails, a `MemoryError` or `RuntimeError` is raised. All functions release the GIL while computing, such that they can run concurrently in multiple threads.
