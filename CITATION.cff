@@ -1,0 +1,26 @@
+cff-version: 1.2.0
+message: "If you use this library, please cite it as below. If you use its fast exact sampling, please also cite Drugowitsch (2016), listed under references."
+title: "dm: first-passage time densities and sampling of drift-diffusion models"
+type: software
+authors:
+  - family-names: Drugowitsch
+    given-names: Jan
+version: 0.4.0
+license: BSD-3-Clause
+repository-code: "https://github.com/DrugowitschLab/dm"
+keywords:
+  - drift-diffusion model
+  - first-passage time
+  - decision making
+  - reaction times
+references:
+  - type: article
+    authors:
+      - family-names: Drugowitsch
+        given-names: Jan
+    title: "Fast and accurate Monte Carlo sampling of first-passage times from Wiener diffusion models"
+    journal: Scientific Reports
+    volume: 6
+    start: 20490
+    year: 2016
+    doi: 10.1038/srep20490
