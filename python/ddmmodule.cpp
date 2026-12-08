@@ -48,8 +48,9 @@ private:
 /* Non-empty 1D array of doubles, converted from a Python object.
  *
  * Accepts scalars and any array-like object (NumPy arrays, lists, ...) whose
- * elements can be safely cast to double, and that contains only finite values. The data is
- * copied only if needed to get a contiguous, aligned array of native doubles. */
+ * elements can be converted to double, and that contains only finite values.
+ * The data is copied only if needed to get a contiguous, aligned array of
+ * native doubles. */
 class InputArray {
 public:
     /* returns false and sets a Python exception if conversion fails */
@@ -408,14 +409,17 @@ PyDoc_STRVAR(fpt_doc,
 "\n"
 "The diffusion model dx = mu(t) dt + dW starts at x = 0 and has bounds at\n"
 "-bound(t) and bound(t), with bound[0] > 0. mu and bound are scalars or 1D\n"
-"array-likes (e.g., NumPy arrays or lists) in steps of dt, whose last\n"
-"element is repeated if they are shorter than the returned densities.\n"
+"array-likes (e.g., NumPy arrays or lists) in steps of dt, starting at time\n"
+"0, whose last element is repeated if they are shorter than required. All\n"
+"arguments need to be finite.\n"
 "\n"
 "Returns the tuple (g1, g2) of NumPy arrays with the densities at the upper\n"
-"and lower bound at times dt, 2 dt, ..., up to time tmax. If mnorm is true,\n"
-"negative densities are set to 0, and the densities are normalised to\n"
-"integrate to 1, by adding the missing mass to their last elements, or by\n"
-"scaling them if there is excess mass.");
+"and lower bound at times dt, 2 dt, ..., n dt, with n = max(1, ceil(tmax /\n"
+"dt)). If mnorm is true, negative densities are set to 0, and the densities\n"
+"are normalised to integrate to 1, by adding the missing mass to their last\n"
+"elements, or by scaling them if there is excess mass, such that the ratio\n"
+"between the masses at both bounds remains unchanged. Without any mass, this\n"
+"ratio is undefined, and the mass is split equally between both bounds.");
 
 PyDoc_STRVAR(fpt_w_doc,
 "fpt_w($module, /, a, k, bound, dt, tmax, mnorm=False)\n"
@@ -426,12 +430,12 @@ PyDoc_STRVAR(fpt_w_doc,
 "The diffusion model dx = a(t) (k a(t) dt + dW) starts at x = 0 and has\n"
 "bounds at -bound(t) and bound(t), with bound[0] > 0. a and bound are\n"
 "scalars or 1D array-likes (e.g., NumPy arrays or lists) in steps of dt,\n"
-"whose last element is repeated if they are shorter than the returned\n"
-"densities. The weights a can be 0 at some or all times.\n"
+"starting at time 0, whose last element is repeated if they are shorter than\n"
+"required. The weights a can be 0 at some or all times. All arguments need\n"
+"to be finite.\n"
 "\n"
 "Returns the tuple (g1, g2) of NumPy arrays with the densities at the upper\n"
-"and lower bound at times dt, 2 dt, ..., up to time tmax. mnorm is as for\n"
-"fpt().");
+"and lower bound, as for fpt(). mnorm is as for fpt().");
 
 PyDoc_STRVAR(fpt_full_doc,
 "fpt_full($module, /, mu, sig2, b_lo, b_up, b_lo_deriv, b_up_deriv, dt, tmax,\n"
@@ -445,12 +449,13 @@ PyDoc_STRVAR(fpt_full_doc,
 "b_up(t), with b_up[0] > 0, whose time derivatives are b_lo_deriv(t) and\n"
 "b_up_deriv(t). The variance sig2(t) needs to be positive. All of these are\n"
 "scalars or 1D array-likes (e.g., NumPy arrays or lists) in steps of dt,\n"
-"whose last element is repeated if they are shorter than the returned\n"
-"densities.\n"
+"starting at time 0, whose last element is repeated if they are shorter than\n"
+"required. inv_leak >= 0 is the inverse time constant of leaky integration,\n"
+"with inv_leak = 0 (the default) for no leak. All arguments need to be\n"
+"finite.\n"
 "\n"
 "Returns the tuple (g1, g2) of NumPy arrays with the densities at the upper\n"
-"and lower bound at times dt, 2 dt, ..., up to time tmax. mnorm is as for\n"
-"fpt().");
+"and lower bound, as for fpt(). mnorm is as for fpt().");
 
 PyDoc_STRVAR(rand_sym_doc,
 "rand_sym($module, /, mu, bound, dt, n, seed=0)\n"
@@ -460,14 +465,16 @@ PyDoc_STRVAR(rand_sym_doc,
 "\n"
 "The diffusion model dx = mu(t) dt + dW starts at x = 0 and has bounds at\n"
 "-bound(t) and bound(t), with bound[0] > 0. mu and bound are scalars or 1D\n"
-"array-likes (e.g., NumPy arrays or lists) in steps of dt, whose last\n"
-"element is repeated beyond their size. If both have a single element, fast\n"
-"exact sampling is used; otherwise, trajectories are simulated in steps of\n"
-"dt.\n"
+"array-likes (e.g., NumPy arrays or lists) in steps of dt, starting at time\n"
+"0, whose last element is repeated beyond their size. All arguments need to\n"
+"be finite. If mu and bound have a single element, fast exact sampling is\n"
+"used. Otherwise, trajectories are simulated in steps of dt, which overshoot\n"
+"the bounds, and so bias first-passage times upwards by O(sqrt(dt)).\n"
 "\n"
 "Returns the tuple (t, b) of NumPy arrays with n first-passage times, and\n"
 "booleans that are true if the upper bound was hit. If seed is 0, the random\n"
-"number generator is seeded from the system's random source.");
+"number generator is seeded from the system's random source. Otherwise,\n"
+"samples are reproducible for a given seed.");
 
 PyDoc_STRVAR(rand_asym_doc,
 "rand_asym($module, /, mu, b_lo, b_up, dt, n, seed=0)\n"
@@ -478,13 +485,15 @@ PyDoc_STRVAR(rand_asym_doc,
 "The diffusion model dx = mu(t) dt + dW starts at x = 0 and has lower bound\n"
 "b_lo(t), with b_lo[0] < 0, and upper bound b_up(t), with b_up[0] > 0. mu,\n"
 "b_lo and b_up are scalars or 1D array-likes (e.g., NumPy arrays or lists) in\n"
-"steps of dt, whose last element is repeated beyond their size. If all have a\n"
-"single element, fast exact sampling is used; otherwise, trajectories are\n"
-"simulated in steps of dt.\n"
+"steps of dt, starting at time 0, whose last element is repeated beyond their\n"
+"size. All arguments need to be finite. If mu, b_lo and b_up have a single\n"
+"element, fast exact sampling is used. Otherwise, trajectories are simulated\n"
+"as for rand_sym().\n"
 "\n"
 "Returns the tuple (t, b) of NumPy arrays with n first-passage times, and\n"
 "booleans that are true if the upper bound was hit. If seed is 0, the random\n"
-"number generator is seeded from the system's random source.");
+"number generator is seeded from the system's random source. Otherwise,\n"
+"samples are reproducible for a given seed.");
 
 static PyMethodDef DDMMethods[] = {
     {"fpt", (PyCFunction)(void(*)(void)) ddmmod_fpt, METH_VARARGS | METH_KEYWORDS,

@@ -1,3 +1,8 @@
+Python interface
+================
+
+The Python module `ddm` provides first-passage time densities and samples of drift-diffusion models, using the C++ library in [../src](../src).
+
 Installation
 ------------
 
@@ -40,7 +45,7 @@ Time-varying parameters, such as drifts and bounds, are given in steps of `dt`, 
 (g1, g2) = ddm.fpt(mu, bound, dt, tmax, mnorm=False)
 ```
 
-computes the first-passage time densities of a diffusion model with drift `mu` and bounds at `-bound` and `bound`, with `bound[0] > 0`. The densities are computed in steps of `dt` until time `tmax`, and returned as NumPy arrays `g1` and `g2` for the upper and lower bound, respectively, for times `dt, 2 dt, ...`.
+computes the first-passage time densities of a diffusion model with drift `mu` and bounds at `-bound` and `bound`, with `bound[0] > 0`. The densities are computed in steps of `dt` until time `tmax`, and returned as NumPy arrays `g1` and `g2` for the upper and lower bound, respectively, for times `dt, 2 dt, ..., n dt`, with `n = max(1, ceil(tmax / dt))`.
 
 If `mnorm` is true, negative densities (which can result from numerical errors) are set to 0, and the densities are normalised to integrate to 1. Missing mass, e.g., for first-passage times beyond `tmax`, is added to their last elements, and excess mass is removed by scaling them, such that the ratio between the probabilities of hitting either bound remains unchanged. If the densities are all zero, this ratio is undefined, and the mass is split equally between both bounds.
 
@@ -55,15 +60,15 @@ computes the first-passage time densities assuming weighted accumulation, `dx = 
                         inv_leak=0.0, mnorm=False)
 ```
 
-computes the first-passage time densities for drift `mu`, diffusion variance `sig2` (positive), lower and upper bounds `b_lo` and `b_up` (with `b_lo[0] < 0 < b_up[0]`), and their time derivatives `b_lo_deriv` and `b_up_deriv`. If given and positive, `inv_leak` is the inverse time constant of leaky integration, `dx = (mu(t) - inv_leak x) dt + sqrt(sig2(t)) dW`. `dt`, `tmax` and `mnorm` are as for `fpt()`.
+computes the first-passage time densities for drift `mu`, diffusion variance `sig2` (positive), lower and upper bounds `b_lo` and `b_up` (with `b_lo[0] < 0 < b_up[0]`), and their time derivatives `b_lo_deriv` and `b_up_deriv`. As for all parameters, the last elements of `b_lo_deriv` and `b_up_deriv` are repeated if they are shorter than required (whereas the MATLAB interface assumes zero derivatives beyond their length). If given and positive, the finite `inv_leak` is the inverse time constant of leaky integration, `dx = (mu(t) - inv_leak x) dt + sqrt(sig2(t)) dW`. `dt`, `tmax` and `mnorm` are as for `fpt()`.
 
 ```Python
 (t, b) = ddm.rand_sym(mu, bound, dt, n, seed=0)
 ```
 
-draws `n` first-passage time and bound samples from a diffusion model with drift `mu` and bounds at `-bound` and `bound`, with `bound[0] > 0`. If `mu` and `bound` are constant (i.e., scalars or of size 1), fast exact sampling is used. Otherwise, trajectories are simulated by the Euler–Maruyama method in steps of `dt`.
+draws `n` first-passage time and bound samples from a diffusion model with drift `mu` and bounds at `-bound` and `bound`, with `bound[0] > 0`. If `mu` and `bound` are constant (i.e., scalars or of size 1), fast exact sampling is used. Otherwise, trajectories are simulated by the Euler–Maruyama method in steps of `dt`. As these trajectories only detect bound crossings at multiples of `dt`, they overshoot the bounds, which biases the first-passage times upwards by O(sqrt(`dt`)).
 
-The integer `seed` sets the random number generator seed. If it is 0, the random number generator is seeded from the system's random source.
+The integer `seed` sets the random number generator seed, such that samples are reproducible for the same seed. If it is 0, the random number generator is seeded from the system's random source.
 
 The returned `t` and `b` are NumPy arrays of size `n` and of type float and bool, respectively. `t` contains the sampled first-passage times, and `b` is true if the upper bound was reached.
 
@@ -77,4 +82,4 @@ See [ddmmodule_example.py](ddmmodule_example.py) for an example that compares th
 
 ### Errors and threads
 
-Invalid arguments raise a `TypeError` or `ValueError`, or an `OverflowError` for integers that are too large, such as `n` or `seed` of 2**31 or larger. All functions release the global interpreter lock (GIL) while computing, such that they can be called concurrently from multiple threads.
+Invalid arguments raise a `TypeError` or `ValueError`, or an `OverflowError` for integers that are too large, such as `n` or `seed` of 2**31 or larger. If the computation itself fails, a `MemoryError` or `RuntimeError` is raised. All functions release the global interpreter lock (GIL) while computing, such that they can be called concurrently from multiple threads.
