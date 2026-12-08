@@ -105,7 +105,7 @@ In addition to the above, `DMBase` provides the following convenience method:
 ```C++
 void DMBase::mnorm(ExtArray& g1, ExtArray& g2);
 ```
-This method normalises the mass such that `dt (sum(g1) + sum(g2)) = 1`, and additionally makes sure that `g1(t) >= 0` and `g2(t) >= 0` for all `t`. It does so by adding missing mass to the last elements of `g1` and `g2`, or by scaling `g1` and `g2` if there is excess mass, such that the ratio `sum(g1) / (sum(g1) + sum(g2))` remains unchanged.
+This method normalises the mass such that `dt (sum(g1) + sum(g2)) = 1`, and additionally makes sure that `g1(t) >= 0` and `g2(t) >= 0` for all `t`. It does so by adding missing mass to the last elements of `g1` and `g2`, or by scaling `g1` and `g2` if there is excess mass, such that the ratio `sum(g1) / (sum(g1) + sum(g2))` remains unchanged. If `g1` and `g2` contain no positive values, this ratio is undefined, and the missing mass is split equally between the last elements of `g1` and `g2`.
 
 
 The factory functions creates an instance of one of the following classes:

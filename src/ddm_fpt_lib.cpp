@@ -197,6 +197,7 @@ DMSample DMBase::rand(rngeng_t& rngeng)
 void DMBase::mnorm(ExtArray& g1, ExtArray& g2) const
 {
     const size_t n = std::max(g1.size(), g2.size());
+    if (n == 0) return;
     /* remove negative elements and compute sum */
     value_t g1_sum = 0.0, g2_sum = 0.0;
     for (size_t i = 0; i < n; ++i) {
@@ -206,8 +207,9 @@ void DMBase::mnorm(ExtArray& g1, ExtArray& g2) const
         else g2_sum += g2[i];
     }
     
-    /* target sums, preserving the ratio between g1 and g2 */
-    const double p = g1_sum / (g1_sum + g2_sum);
+    /* target sums, preserving the ratio between g1 and g2; without any
+     * mass, this ratio is undefined, and the mass is split equally */
+    const double p = g1_sum + g2_sum > 0 ? g1_sum / (g1_sum + g2_sum) : 0.5;
     const double g1_target = p / dt_;
     const double g2_target = (1 - p) / dt_;
     if (g1_sum + g2_sum <= 1 / dt_) {

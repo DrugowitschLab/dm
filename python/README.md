@@ -42,7 +42,7 @@ Time-varying parameters, such as drifts and bounds, are given in steps of `dt`, 
 
 computes the first-passage time densities of a diffusion model with drift `mu` and bounds at `-bound` and `bound`, with `bound[0] > 0`. The densities are computed in steps of `dt` until time `tmax`, and returned as NumPy arrays `g1` and `g2` for the upper and lower bound, respectively, for times `dt, 2 dt, ...`.
 
-If `mnorm` is true, negative densities (which can result from numerical errors) are set to 0, and the densities are normalised to integrate to 1. Missing mass, e.g., for first-passage times beyond `tmax`, is added to their last elements, and excess mass is removed by scaling them, such that the ratio between the probabilities of hitting either bound remains unchanged.
+If `mnorm` is true, negative densities (which can result from numerical errors) are set to 0, and the densities are normalised to integrate to 1. Missing mass, e.g., for first-passage times beyond `tmax`, is added to their last elements, and excess mass is removed by scaling them, such that the ratio between the probabilities of hitting either bound remains unchanged. If the densities are all zero, this ratio is undefined, and the mass is split equally between both bounds.
 
 ```Python
 (g1, g2) = ddm.fpt_w(a, k, bound, dt, tmax, mnorm=False)

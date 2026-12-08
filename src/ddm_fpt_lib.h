@@ -198,7 +198,8 @@ public:
      * (sum(g1) + sum(g2) * delta_t) = 1. It does so by adding missing mass to
      * the last elements of g1 / g2, or by scaling g1 and g2 if there is excess
      * mass, such that the ratio sum(g1) / (sum(g1) + sum(g2)) (after removing
-     * negative values) remains unchanged.
+     * negative values) remains unchanged. If g1 and g2 contain no positive
+     * values, this ratio is undefined, and the mass is split equally.
      */
     void mnorm(ExtArray& g1, ExtArray& g2) const;
 

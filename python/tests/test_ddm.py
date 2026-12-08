@@ -190,6 +190,12 @@ def test_fpt_invalid_dt_tmax(dt, tmax):
         ddm.fpt(arr(0.5), arr(1.0), dt, tmax)
 
 
+def test_fpt_mnorm_without_mass():
+    # densities underflow to 0, such that mnorm splits the mass equally
+    g1, g2 = ddm.fpt(0.5, 1.0, 1e-4, 1e-4, mnorm=True)
+    np.testing.assert_allclose([g1[0] * 1e-4, g2[0] * 1e-4], [0.5, 0.5], rtol=1e-12)
+
+
 @pytest.mark.parametrize("mnorm", [False, True])
 def test_fpt_tmax_below_dt_gives_one_step(mnorm):
     # tmax / dt underflows to 0, but densities are still returned for one step

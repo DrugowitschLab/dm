@@ -644,6 +644,23 @@ void test_mnorm()
     check("excess mass with zero g2: g2 remains 0, total mass 1",
           z2[0] == 0.0 && z2[1] == 0.0 &&
           std::fabs((z1[0] + z1[1]) * dt - 1.0) < 1e-12);
+    // no mass at all (e.g., densities at very short times): ratio is
+    // undefined, so mass is split equally rather than producing NaN
+    ExtArray o1 = make_array({0.0, 0.0});
+    ExtArray o2 = make_array({-1.0, 0.0});
+    dm.mnorm(o1, o2);
+    check("no mass: mass split equally between last elements",
+          o1[0] == 0.0 && o2[0] == 0.0 &&
+          std::fabs(o1[1] * dt - 0.5) < 1e-12 && std::fabs(o2[1] * dt - 0.5) < 1e-12);
+    // same for model densities that underflow to 0
+    ExtArray u1(1), u2(1);
+    DMConstDriftConstBound dm_short(drift, bound, 1e-4);
+    dm_short.pdfseq(1, u1, u2);
+    const bool u_zero = u1[0] == 0.0 && u2[0] == 0.0;
+    dm_short.mnorm(u1, u2);
+    check("zero model densities: finite and normalised after mnorm",
+          u_zero && std::isfinite(u1[0]) && std::isfinite(u2[0]) &&
+          std::fabs((u1[0] + u2[0]) * 1e-4 - 1.0) < 1e-12);
 }
 
 
