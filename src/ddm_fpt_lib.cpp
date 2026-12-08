@@ -448,7 +448,6 @@ void DMConstDriftVarBound::pdfseq(size_t n, ExtArray& g1, ExtArray& g2)
         /* speed increase by reducing array access */
         const double bound_k = bound_[k];
         const double bound_deriv_k1 = bound_deriv[k] - drift_;
-        const double bound_deriv_k2 = -bound_deriv[k] - drift_;
         const double cum_drift_k = (k + 1) * drift_dt;
         const double norm_t_k = norm_t[k];
         const double norm_sqrt_t_k = norm_sqrt_t[k];
@@ -470,7 +469,7 @@ void DMConstDriftVarBound::pdfseq(size_t n, ExtArray& g1, ExtArray& g2)
                     * (g1[j] * std::exp(- 0.5 * diff1 * diff1 * norm_t_j)
                        * (bound_deriv_k1 - diff1 * norm_t_j)
                        + g2[j] * std::exp(- 0.5 * diff2 * diff2 * norm_t_j)
-                       * (bound_deriv_k2 - diff2 * norm_t_j));
+                       * (bound_deriv_k1 - diff2 * norm_t_j));
         }
         /* avoid negative densities that could appear due to numerical instab. */
         g1[k] = std::max(g1_k, 0.0);
