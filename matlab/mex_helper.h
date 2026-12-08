@@ -14,6 +14,11 @@
 
 #include "../src/ddm_fpt_lib.h"
 
+/* mxGetDoubles requires the interleaved complex API */
+#if !defined(MX_HAS_INTERLEAVED_COMPLEX) || !MX_HAS_INTERLEAVED_COMPLEX
+#error "Compile with the -R2018a option, e.g., mex -R2018a ..."
+#endif
+
 #include <algorithm>
 #include <cstdarg>
 #include <cstdio>
@@ -84,7 +89,7 @@ public:
             std::min(mxGetM(a), mxGetN(a)) != 1)
             error("WrongInput", "%s expected to be a real double vector", name);
         MexVector v;
-        v.data = mxGetPr(a);
+        v.data = mxGetDoubles(a);
         v.size = static_cast<int>(std::max(mxGetM(a), mxGetN(a)));
         return v;
     }
@@ -143,8 +148,8 @@ inline void mex_compute_pdf(DMBase& dm, int n, bool mnorm,
 {
     g1 = mxCreateDoubleMatrix(1, n, mxREAL);
     g2 = mxCreateDoubleMatrix(1, n, mxREAL);
-    ExtArray g1_ext(ExtArray::shared_noowner(mxGetPr(g1)), n);
-    ExtArray g2_ext(ExtArray::shared_noowner(mxGetPr(g2)), n);
+    ExtArray g1_ext(ExtArray::shared_noowner(mxGetDoubles(g1)), n);
+    ExtArray g2_ext(ExtArray::shared_noowner(mxGetDoubles(g2)), n);
     dm.pdfseq(n, g1_ext, g2_ext);
     if (mnorm) dm.mnorm(g1_ext, g2_ext);
 }
@@ -157,7 +162,7 @@ inline void mex_draw_samples(DMBase& dm, int n, int seed,
 {
     t = mxCreateDoubleMatrix(1, n, mxREAL);
     b = mxCreateLogicalMatrix(1, n);
-    double* t_data = mxGetPr(t);
+    double* t_data = mxGetDoubles(t);
     mxLogical* b_data = mxGetLogicals(b);
     DMBase::rngeng_t rngeng;
     if (seed == 0) rngeng.seed(std::random_device()());
