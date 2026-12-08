@@ -3,6 +3,8 @@ dm
 
 Diffusion model first passage time distribution and sampling library in C++11, with Python and MATLAB interface.
 
+**Note:** this library is about *drift-diffusion models* (DDMs) of decision making, as used in psychology, neuroscience, and economics to model choices and reaction times. It is unrelated to the diffusion models used in generative AI (e.g., for image generation).
+
 *No guarantee is provided for the correctness of the implementation.*
 
 The code is licensed under the New BSD License.
