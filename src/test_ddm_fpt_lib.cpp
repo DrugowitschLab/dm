@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <string>
 #include <vector>
+#include <functional>
 
 #include "ddm_fpt_lib.h"
 
@@ -124,41 +125,67 @@ const double EM_BETA = 0.5825971579390106;
 
 // first-passage time statistics computed from density
 struct PDFStats {
-    double mass;      // total probability mass
-    double p_up;      // probability of hitting upper bound
-    double t_mean;    // mean first-passage time
+    double mass;                  // total probability mass
+    double p_up;                  // probability of hitting upper bound
+    double t_mean;                // mean first-passage time
+    std::vector<double> cum_up;   // P(T <= t, upper bound) for requested t's
 };
 
-// computes statistics from the density in n steps of dt
-PDFStats pdf_stats(DMBase& dm, int n)
+/* Computes statistics from the density up to time t_max, and P(T <= t, upper)
+ * for each t in t_cum. The integrals use the trapezoidal rule with g(0) = 0.
+ * Each t in t_cum needs to be a multiple of dt. */
+PDFStats pdf_stats(DMBase& dm, double t_max,
+                   const std::vector<double>& t_cum = std::vector<double>())
 {
     const double dt = dm.dt();
+    const int n = static_cast<int>(std::ceil(t_max / dt - 1e-9));
     ExtArray g1(n), g2(n);
     dm.pdfseq(n, g1, g2);
     double m1 = 0.0, m2 = 0.0, tm = 0.0;
     for (int i = 0; i < n; ++i) {
-        m1 += g1[i] * dt;
-        m2 += g2[i] * dt;
-        tm += (i + 1) * dt * (g1[i] + g2[i]) * dt;
+        const double w = i == n - 1 ? 0.5 : 1.0;
+        m1 += w * g1[i] * dt;
+        m2 += w * g2[i] * dt;
+        tm += w * (i + 1) * dt * (g1[i] + g2[i]) * dt;
     }
     PDFStats s;
     s.mass = m1 + m2;
     s.p_up = m1 / s.mass;
     s.t_mean = tm / s.mass;
+    for (double t : t_cum) {
+        const int n_t = static_cast<int>(std::floor(t / dt + 1e-9));
+        double m = 0.0;
+        for (int i = 0; i < n_t; ++i) m += (i == n_t - 1 ? 0.5 : 1.0) * g1[i] * dt;
+        s.cum_up.push_back(m);
+    }
     return s;
 }
 
-// returns P(T <= t, upper bound) from the density in steps of dt, using
-// the trapezoidal rule with g1(0) = 0
-double pdf_cum_up(DMBase& dm, double t)
+/* As pdf_stats(), but for models created by make_dm(dt) for time steps dt and
+ * dt / 2, and Richardson-extrapolated to remove the first-order discretisation
+ * error, O(dt), of the integral equations. */
+PDFStats pdf_stats_extrap(const std::function<std::unique_ptr<DMBase>(double)>& make_dm,
+                          double dt, double t_max,
+                          const std::vector<double>& t_cum = std::vector<double>())
 {
-    const double dt = dm.dt();
-    const int n = static_cast<int>(std::floor(t / dt + 1e-9));
-    ExtArray g1(n), g2(n);
-    dm.pdfseq(n, g1, g2);
-    double m = 0.0;
-    for (int i = 0; i < n; ++i) m += g1[i] * dt;
-    return m - 0.5 * g1[n - 1] * dt;
+    const PDFStats s1 = pdf_stats(*make_dm(dt), t_max, t_cum);
+    const PDFStats s2 = pdf_stats(*make_dm(dt / 2), t_max, t_cum);
+    PDFStats s;
+    s.mass = 2 * s2.mass - s1.mass;
+    s.p_up = 2 * s2.p_up - s1.p_up;
+    s.t_mean = 2 * s2.t_mean - s1.t_mean;
+    for (size_t i = 0; i < t_cum.size(); ++i)
+        s.cum_up.push_back(2 * s2.cum_up[i] - s1.cum_up[i]);
+    return s;
+}
+
+// returns ExtArray with elements f(i dt), i = 0, ..., ceil(t_max / dt) - 1
+ExtArray sample_function(const std::function<double(double)>& f, double dt, double t_max)
+{
+    const int n = static_cast<int>(std::ceil(t_max / dt - 1e-9));
+    std::vector<double> x(n);
+    for (int i = 0; i < n; ++i) x[i] = f(i * dt);
+    return make_array(x);
 }
 
 
@@ -213,11 +240,10 @@ void check_samples(const std::string& name, const SampleStats& s,
     check_close(name + " <T>     ", s.t_mean, t_mean_exp, 4 * s.t_mean_se);
 }
 
-// checks sample P(T <= t, upper bound) against density, within 4 std. errors
+// checks sample P(T <= t, upper bound) against p_exp, within 4 std. errors
 void check_sample_cum_up(const std::string& name, const SampleStats& s,
-                         DMBase& dm, double t)
+                         double t, double p_exp)
 {
-    const double p_exp = pdf_cum_up(dm, t);
     const double se = std::sqrt(p_exp * (1 - p_exp) / s.n);
     check_close(name + " P(T <= " + std::to_string(t).substr(0, 4) + ", upper)",
                 sample_cum_up(s, t), p_exp, 4 * se);
@@ -416,7 +442,17 @@ void test_pdfseq_diff()
     check("densities are finite and non-negative", finite);
     check_close("DMConstDriftConstBound vs. DMConstDriftConstABound",
                 std::max(max_abs_diff(g11, g21, n2), max_abs_diff(g12, g22, n2)), 0.0, tol);
-    check_close("density at t = dt2", g11[0], 0.0, 1e-100);
+    // relative differences, also at short times, where densities are tiny
+    const double g_max = std::max(max_value(g11, n2), max_value(g12, n2));
+    double max_rel_diff = 0.0;
+    for (int i = 0; i < n2; ++i) {
+        if (g11[i] > 1e-12 * g_max)
+            max_rel_diff = std::max(max_rel_diff, std::fabs(g21[i] / g11[i] - 1));
+        if (g12[i] > 1e-12 * g_max)
+            max_rel_diff = std::max(max_rel_diff, std::fabs(g22[i] / g12[i] - 1));
+    }
+    check_close("maximum relative difference (densities > 1e-12 max.)",
+                max_rel_diff, 0.0, 1e-6);
 }
 
 
@@ -490,7 +526,7 @@ void test_pdfseq_varying()
                            "DMGeneralDeriv (asym.)", "DMGeneralLeakDeriv"};
     for (int i = 0; i < 7; ++i)
         check_close(std::string("total probability mass, ") + names[i],
-                    pdf_stats(*dms[i], n_long).mass, 1.0, dt);
+                    pdf_stats(*dms[i], n_long * dt).mass, 1.0, dt);
 }
 
 
@@ -529,7 +565,12 @@ void test_pdfu_pdfl()
                 0.75 * g1[9] + 0.25 * g1[10], 1e-10);
     check_close("generic pdfl between grid points", dmgen.pdfl(10.5 * dt),
                 0.5 * g2[9] + 0.5 * g2[10], 1e-10);
-    check_close("generic pdfu below dt", dmgen.pdfu(0.5 * dt), 0.5 * g1[0], 1e-10);
+    // below dt, interpolates between 0 and first element, here for coarse dt
+    DMVarDriftVarBound dmcoarse(ExtArray::const_array(0.9), ExtArray::const_array(1.1), 0.2);
+    ExtArray gc1(1), gc2(1);
+    dmcoarse.pdfseq(1, gc1, gc2);
+    check_close("generic pdfu below dt", dmcoarse.pdfu(0.05), 0.25 * gc1[0], 1e-12 * gc1[0]);
+    check("  with non-negligible density", gc1[0] > 0.1);
     // ... and approximates the exact density
     const double t = 0.3705;
     check_close("generic vs. specialised pdfu off grid", dmgen.pdfu(t), dmsym.pdfu(t),
@@ -693,7 +734,8 @@ void test_rand_fast()
     std::cout << "-- Testing fast sampling for constant drift and bounds" << std::endl;
     for (int c = 0; c < 7; ++c) {
         const double drift = drifts[c], bound = bounds[c];
-        // long-time series used for normalised times t / bound^2 >= 2.5
+        // inverse-normal sampler uses long-time series for normalised times
+        // t / bound^2 >= 2.5 (normal/exponential sampler switches earlier)
         const double t_long = 2.5 * bound * bound;
         DMConstDriftConstBound dm(drift, bound, dt);
         SampleStats s = sample_stats(dm, n, 1234);
@@ -721,91 +763,94 @@ void test_rand_fast()
     // asymmetric bounds sample in steps with varying drift * bound
     DMConstDriftConstABound dm(2.0, -1.0, 0.6, dt);
     SampleStats s = sample_stats(dm, n, 1234);
-    PDFStats p = pdf_stats(dm, 20000);
+    PDFStats p = pdf_stats(dm, 20.0, {0.1, 0.5});
     check_samples("asym. bounds, drift = 2, bounds = -1, 0.6", s, p.p_up, p.t_mean);
-    check_sample_cum_up("asym. bounds", s, dm, 0.1);
-    check_sample_cum_up("asym. bounds", s, dm, 0.5);
+    check_sample_cum_up("asym. bounds", s, 0.1, p.cum_up[0]);
+    check_sample_cum_up("asym. bounds", s, 0.5, p.cum_up[1]);
 }
 
 
 /**
  * Tests Euler-Maruyama sampling for time-varying drift and bounds, by
  * comparing sample statistics to those of the density. The density is computed
- * for bounds shifted to correct for the Euler-Maruyama overshoot.
+ * for bounds shifted to correct for the Euler-Maruyama overshoot, and
+ * extrapolated to remove its discretisation error.
  **/
 void test_rand_varying()
 {
     std::cout << "-- Testing sampling for time-varying drift and bounds" << std::endl;
     const double dt = 0.001;
-    const int n_t = 3000;
+    const double t_end = 3.0;  // time-varying parameters until t_end
+    const double t_max = 6.0;  // time-horizon for density
     const int n = 50000;
     const double em = EM_BETA * std::sqrt(dt);
+    const std::vector<double> t_cum = {0.3, 0.6, 1.0, 2.0};
 
     // step in drift, and bound collapsing from 1.5 to 0.5 until t = 2
-    std::vector<double> mu_v(n_t), b_v(n_t), b_em_v(n_t);
-    for (int i = 0; i < n_t; ++i) {
-        const double t = i * dt;
-        mu_v[i] = t < 0.5 ? 0.3 : 1.2;
-        b_v[i] = std::max(1.5 - 0.5 * t, 0.5);
-        b_em_v[i] = b_v[i] + em;
-    }
-    ExtArray mu = make_array(mu_v);
-    DMVarDriftVarBound dm(mu, make_array(b_v), dt);
-    DMVarDriftVarBound dm_em(mu, make_array(b_em_v), dt);
+    auto mu = [](double t) { return t < 0.5 ? 0.3 : 1.2; };
+    auto b = [](double t) { return std::max(1.5 - 0.5 * t, 0.5); };
+    DMVarDriftVarBound dm(sample_function(mu, dt, t_end), sample_function(b, dt, t_end), dt);
     SampleStats s = sample_stats(dm, n, 1234);
-    PDFStats p = pdf_stats(dm_em, 10000);
+    PDFStats p = pdf_stats_extrap([&](double h) {
+        return std::unique_ptr<DMBase>(new DMVarDriftVarBound(
+            sample_function(mu, h, t_end),
+            sample_function([&](double t) { return b(t) + em; }, h, t_end), h)); },
+        dt, t_max, t_cum);
     check_samples("DMVarDriftVarBound", s, p.p_up, p.t_mean);
-    for (double t : {0.3, 0.6, 1.0, 2.0})
-        check_sample_cum_up("DMVarDriftVarBound", s, dm_em, t);
+    for (size_t i = 0; i < t_cum.size(); ++i)
+        check_sample_cum_up("DMVarDriftVarBound", s, t_cum[i], p.cum_up[i]);
 
     // asymmetric bounds, time-varying variance
-    std::vector<double> sig2_v(n_t), bup_v(n_t), blo_v(n_t), bup_em_v(n_t), blo_em_v(n_t);
-    for (int i = 0; i < n_t; ++i) {
-        const double t = i * dt;
-        sig2_v[i] = 1.0 + 0.5 * std::sin(3 * t);
-        bup_v[i] = 0.6 + 0.6 * std::exp(-t);
-        blo_v[i] = -1.0 - 0.3 * t / (1 + t);
-        bup_em_v[i] = bup_v[i] + em * std::sqrt(sig2_v[i]);
-        blo_em_v[i] = blo_v[i] - em * std::sqrt(sig2_v[i]);
-    }
-    ExtArray sig2 = make_array(sig2_v);
-    ExtArray bup = make_array(bup_v), blo = make_array(blo_v);
-    ExtArray bup_em = make_array(bup_em_v), blo_em = make_array(blo_em_v);
-    DMGeneralDeriv dmg(mu, sig2, blo, bup, blo.deriv(dt), bup.deriv(dt), dt);
-    DMGeneralDeriv dmg_em(mu, sig2, blo_em, bup_em, blo_em.deriv(dt), bup_em.deriv(dt), dt);
+    auto sig2 = [](double t) { return 1.0 + 0.5 * std::sin(3 * t); };
+    auto bup = [](double t) { return 0.6 + 0.6 * std::exp(-t); };
+    auto blo = [](double t) { return -1.0 - 0.3 * t / (1 + t); };
+    ExtArray blo_arr = sample_function(blo, dt, t_end);
+    ExtArray bup_arr = sample_function(bup, dt, t_end);
+    DMGeneralDeriv dmg(sample_function(mu, dt, t_end), sample_function(sig2, dt, t_end),
+                       blo_arr, bup_arr, blo_arr.deriv(dt), bup_arr.deriv(dt), dt);
     s = sample_stats(dmg, n, 1234);
-    p = pdf_stats(dmg_em, 10000);
+    p = pdf_stats_extrap([&](double h) {
+        ExtArray blo_em = sample_function(
+            [&](double t) { return blo(t) - em * std::sqrt(sig2(t)); }, h, t_end);
+        ExtArray bup_em = sample_function(
+            [&](double t) { return bup(t) + em * std::sqrt(sig2(t)); }, h, t_end);
+        return std::unique_ptr<DMBase>(new DMGeneralDeriv(
+            sample_function(mu, h, t_end), sample_function(sig2, h, t_end),
+            blo_em, bup_em, blo_em.deriv(h), bup_em.deriv(h), h)); },
+        dt, t_max, t_cum);
     check_samples("DMGeneralDeriv", s, p.p_up, p.t_mean);
-    for (double t : {0.3, 0.6, 1.0, 2.0})
-        check_sample_cum_up("DMGeneralDeriv", s, dmg_em, t);
+    for (size_t i = 0; i < t_cum.size(); ++i)
+        check_sample_cum_up("DMGeneralDeriv", s, t_cum[i], p.cum_up[i]);
 }
 
 
 /**
  * Tests Euler-Maruyama sampling for weighted and leaky integration, by
  * comparing sample statistics to those of the density. The density is computed
- * for bounds shifted to correct for the Euler-Maruyama overshoot.
+ * for bounds shifted to correct for the Euler-Maruyama overshoot, and
+ * extrapolated to remove its discretisation error.
  **/
 void test_rand_weighted_leaky()
 {
     std::cout << "-- Testing sampling for weighted and leaky integration" << std::endl;
     const double dt = 0.001;
+    const double t_max = 6.0;
     const int n = 50000;
     const double em = EM_BETA * std::sqrt(dt);
 
-    // weighted input with constant weight a, noise standard deviation a
+    // weighted input with constant weight a, noise standard deviation a,
+    // bound collapsing until t = 2
     const double a = 0.8, k = 1.5;
-    std::vector<double> b_v(2000), b_em_v(2000);
-    for (int i = 0; i < 2000; ++i) {
-        b_v[i] = 1.2 - 0.3 * i * dt;
-        b_em_v[i] = b_v[i] + em * a;
-    }
-    DMWVarDriftVarBound dmw(ExtArray::const_array(a), make_array(b_v), k, dt);
-    DMWVarDriftVarBound dmw_em(ExtArray::const_array(a), make_array(b_em_v), k, dt);
+    auto b = [](double t) { return 1.2 - 0.3 * std::min(t, 2.0); };
+    DMWVarDriftVarBound dmw(ExtArray::const_array(a), sample_function(b, dt, 2.0), k, dt);
     SampleStats s = sample_stats(dmw, n, 1234);
-    PDFStats p = pdf_stats(dmw_em, 10000);
+    PDFStats p = pdf_stats_extrap([&](double h) {
+        return std::unique_ptr<DMBase>(new DMWVarDriftVarBound(
+            ExtArray::const_array(a),
+            sample_function([&](double t) { return b(t) + em * a; }, h, 2.0), k, h)); },
+        dt, t_max, {0.5});
     check_samples("DMWVarDriftVarBound", s, p.p_up, p.t_mean);
-    check_sample_cum_up("DMWVarDriftVarBound", s, dmw_em, 0.5);
+    check_sample_cum_up("DMWVarDriftVarBound", s, 0.5, p.cum_up[0]);
 
     // leaky integration, asymmetric bounds, non-unit variance
     const double drift = 1.0, sig2 = 1.3, invleak = 1.5, blo = -1.0, bup = 0.8;
@@ -814,13 +859,15 @@ void test_rand_weighted_leaky()
     DMGeneralLeakDeriv dml(ExtArray::const_array(drift), ExtArray::const_array(sig2),
                            ExtArray::const_array(blo), ExtArray::const_array(bup),
                            c0, c0, invleak, dt);
-    DMGeneralLeakDeriv dml_em(ExtArray::const_array(drift), ExtArray::const_array(sig2),
-                              ExtArray::const_array(blo - em_sig), ExtArray::const_array(bup + em_sig),
-                              c0, c0, invleak, dt);
     s = sample_stats(dml, n, 1234);
-    p = pdf_stats(dml_em, 10000);
+    p = pdf_stats_extrap([&](double h) {
+        return std::unique_ptr<DMBase>(new DMGeneralLeakDeriv(
+            ExtArray::const_array(drift), ExtArray::const_array(sig2),
+            ExtArray::const_array(blo - em_sig), ExtArray::const_array(bup + em_sig),
+            c0, c0, invleak, h)); },
+        dt, t_max, {0.5});
     check_samples("DMGeneralLeakDeriv", s, p.p_up, p.t_mean);
-    check_sample_cum_up("DMGeneralLeakDeriv", s, dml_em, 0.5);
+    check_sample_cum_up("DMGeneralLeakDeriv", s, 0.5, p.cum_up[0]);
 }
 
 
