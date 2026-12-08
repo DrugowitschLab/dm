@@ -3,8 +3,9 @@ function tests = test_ddm_fpt
 tests = {@constant_vs_exact, @full_constant_vs_exact, @output_size, ...
          @row_and_column_vectors, @fpt_is_full_with_symmetric_bounds, ...
          @time_varying_bound_vs_full, @weighted_constant_is_unweighted, ...
-         @weighted_vs_full, @leak, @mnorm, @mnorm_no_is_default, @errors, ...
-         @full_errors};
+         @weighted_vs_full, @leak, @mnorm, @mnorm_no_is_default, ...
+         @t_max_below_delta_t, @errors, @full_errors, @invalid_values, ...
+         @full_invalid_values};
 end
 
 
@@ -145,6 +146,20 @@ assert(isequal(g1, h1) && isequal(g2, h2));
 end
 
 
+function t_max_below_delta_t
+% at least one time step is computed
+[g1, g2] = ddm_fpt(0.5, 1, 0.01, 0.01);
+assert(isequal(size(g1), [1 1]) && isequal(size(g2), [1 1]));
+[g1, g2] = ddm_fpt(0.5, 1, 0.01, 1e-5);
+assert(isequal(size(g1), [1 1]) && isequal(size(g2), [1 1]));
+[g1, g2] = ddm_fpt_full(0.5, 1, -1, 1, 0, 0, 0.01, 1e-5);
+assert(isequal(size(g1), [1 1]) && isequal(size(g2), [1 1]));
+% densities that underflow to 0 have their mass split equally by mnorm
+[g1, g2] = ddm_fpt(0.5, 1, 1e-4, 1e-4, 'mnorm', 'yes');
+assert(abs(g1 * 1e-4 - 0.5) < 1e-12 && abs(g2 * 1e-4 - 0.5) < 1e-12);
+end
+
+
 function errors
 expect_error(@() ddm_fpt(0.5, 1, 0.01), 'ddm_fpt:WrongInputs');
 expect_error(@() ddm_fpt([0.5 1; 1 1], 1, 0.01, 1), 'ddm_fpt:WrongInput');
@@ -158,6 +173,45 @@ expect_error(@() ddm_fpt(0.5, 1, 0.01, 1, 'mnorm', 'maybe'), 'ddm_fpt:WrongInput
 expect_error(@() ddm_fpt(0.5, 1, 0.01, 1, 'norm', 'yes'), 'ddm_fpt:WrongInput');
 expect_error(@() ddm_fpt(0.5, 1, 0.01, 1, 'mnorm', 'yes', 1), 'ddm_fpt:WrongInputs');
 expect_error(@() ddm_fpt(0.5, 1, 0.01, 1, [1 2]), 'ddm_fpt:WrongInput');
+end
+
+
+function invalid_values
+id = 'ddm_fpt:WrongInput';
+bad_vectors = {NaN, [0.5 Inf], -Inf, [], zeros(1, 0)};
+for i = 1:numel(bad_vectors)
+    expect_error(@() ddm_fpt(bad_vectors{i}, 1, 0.01, 1), id);
+    expect_error(@() ddm_fpt(0.5, bad_vectors{i}, 0.01, 1), id);
+end
+bad_scalars = {NaN, Inf, -Inf};
+for i = 1:numel(bad_scalars)
+    expect_error(@() ddm_fpt(0.5, 1, bad_scalars{i}, 1), id);
+    expect_error(@() ddm_fpt(0.5, 1, 0.01, bad_scalars{i}), id);
+    expect_error(@() ddm_fpt(1, 1, 0.01, 1, bad_scalars{i}), id);
+end
+expect_error(@() ddm_fpt(0.5, 1, 1e-12, 1), id);
+expect_error(@() ddm_fpt(0.5, 0, 0.01, 1), id);
+expect_error(@() ddm_fpt(0.5, -1, 0.01, 1), id);
+expect_error(@() ddm_fpt(0.5, [0 1], 0.01, 1), id);
+expect_error(@() ddm_fpt(0, 1, 0.01, 1, 0.5), id);
+expect_error(@() ddm_fpt([0 1], 1, 0.01, 1, 0.5), id);
+end
+
+
+function full_invalid_values
+id = 'ddm_fpt_full:WrongInput';
+expect_error(@() ddm_fpt_full(NaN, 1, -1, 1, 0, 0, 0.01, 1), id);
+expect_error(@() ddm_fpt_full(0.5, 0, -1, 1, 0, 0, 0.01, 1), id);
+expect_error(@() ddm_fpt_full(0.5, [1 -1], -1, 1, 0, 0, 0.01, 1), id);
+expect_error(@() ddm_fpt_full(0.5, Inf, -1, 1, 0, 0, 0.01, 1), id);
+expect_error(@() ddm_fpt_full(0.5, 1, 0, 1, 0, 0, 0.01, 1), id);
+expect_error(@() ddm_fpt_full(0.5, 1, -1, -0.5, 0, 0, 0.01, 1), id);
+expect_error(@() ddm_fpt_full(0.5, 1, -1, 1, [0 NaN], 0, 0.01, 1), id);
+expect_error(@() ddm_fpt_full(0.5, 1, -1, 1, 0, [], 0.01, 1), id);
+expect_error(@() ddm_fpt_full(0.5, 1, -1, 1, 0, 0, Inf, 1), id);
+expect_error(@() ddm_fpt_full(0.5, 1, -1, 1, 0, 0, 0.01, NaN), id);
+expect_error(@() ddm_fpt_full(0.5, 1, -1, 1, 0, 0, 0.01, 1, Inf), id);
+expect_error(@() ddm_fpt_full(0.5, 1, -1, 1, 0, 0, 0.01, 1, NaN), id);
 end
 
 

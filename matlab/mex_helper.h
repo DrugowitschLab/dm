@@ -20,6 +20,8 @@
 #endif
 
 #include <algorithm>
+#include <climits>
+#include <cmath>
 #include <cstdarg>
 #include <cstdio>
 #include <cstring>
@@ -81,32 +83,99 @@ public:
     /* true if argument i is given and a string */
     bool is_string(int i) const { return i < nrhs_ && mxIsChar(prhs_[i]); }
 
-    /* returns argument i, which needs to be a non-empty real double vector */
+    /* returns argument i, which needs to be a non-empty real double vector
+     * with only finite elements */
     MexVector vector(int i, const char* name) const
     {
         const mxArray* a = prhs_[i];
         if (!is_real_double(a) || mxGetNumberOfDimensions(a) != 2 ||
-            std::min(mxGetM(a), mxGetN(a)) != 1)
+            (mxGetM(a) > 1 && mxGetN(a) > 1))
             error("WrongInput", "%s expected to be a real double vector", name);
+        const size_t size = mxGetNumberOfElements(a);
+        if (size == 0)
+            error("WrongInput", "%s must not be empty", name);
+        if (size > INT_MAX)
+            error("WrongInput", "%s has too many elements", name);
         MexVector v;
         v.data = mxGetDoubles(a);
-        v.size = static_cast<int>(std::max(mxGetM(a), mxGetN(a)));
+        v.size = static_cast<int>(size);
+        for (int j = 0; j < v.size; ++j)
+            if (!std::isfinite(v.data[j]))
+                error("WrongInput", "%s must only contain finite values", name);
         return v;
     }
 
-    /* returns argument i, which needs to be a real double scalar */
+    /* returns argument i, which needs to be a finite real double scalar */
     double scalar(int i, const char* name) const
     {
         const mxArray* a = prhs_[i];
         if (!is_real_double(a) || mxGetNumberOfElements(a) != 1)
             error("WrongInput", "%s expected to be a real double scalar", name);
-        return mxGetScalar(a);
+        const double x = mxGetScalar(a);
+        if (!std::isfinite(x))
+            error("WrongInput", "%s needs to be finite", name);
+        return x;
     }
 
-    /* returns argument i, a scalar that is converted to int */
-    int integer(int i, const char* name) const
+    /* returns argument i, which needs to be an integer scalar of at least
+     * min_value that fits into an int */
+    int integer(int i, const char* name, int min_value = INT_MIN) const
     {
-        return static_cast<int>(scalar(i, name));
+        const double x = scalar(i, name);
+        if (x != std::floor(x) || x < min_value || x > INT_MAX)
+            error("WrongInput", "%s needs to be an integer of at least %d and at most %d",
+                  name, min_value, INT_MAX);
+        return static_cast<int>(x);
+    }
+
+    /* returns argument i, the time step delta_t, which needs to be positive */
+    double delta_t(int i) const
+    {
+        const double dt = scalar(i, "delta_t");
+        if (!(dt > 0.0))
+            error("WrongInput", "delta_t needs to be larger than 0");
+        return dt;
+    }
+
+    /* returns the number of time steps of size delta_t, up to and including
+     * t_max, given by argument i; at least one step is used */
+    int steps(int i, double delta_t) const
+    {
+        const double t_max = scalar(i, "t_max");
+        if (!(t_max > 0.0))
+            error("WrongInput", "t_max needs to be larger than 0");
+        const double n = std::ceil(t_max / delta_t);
+        if (n > INT_MAX)
+            error("WrongInput", "t_max / delta_t is too large");
+        return std::max(static_cast<int>(n), 1);
+    }
+
+    /* checks that all elements of v are positive */
+    void check_positive(const MexVector& v, const char* name) const
+    {
+        for (int j = 0; j < v.size; ++j)
+            if (!(v.data[j] > 0.0))
+                error("WrongInput", "%s needs to be positive", name);
+    }
+
+    /* checks that the bounds start below and above 0 */
+    void check_bounds(const MexVector& b_lo, const MexVector& b_up) const
+    {
+        if (!(b_lo.data[0] < 0.0))
+            error("WrongInput", "b_lo(1) needs to be negative");
+        if (!(b_up.data[0] > 0.0))
+            error("WrongInput", "b_up(1) needs to be positive");
+    }
+
+    /* returns the optional inverse leak time constant of argument i, which
+     * needs to be non-negative; 0 if not given */
+    double inv_leak(int i) const
+    {
+        if (i >= nrhs_) return 0.0;
+        const double x = scalar(i, "inv_leak");
+        if (x < 0.0)
+            error("WrongInput", "inv_leak needs to be non-negative");
+        return x;
     }
 
     /* processes the optional trailing arguments 'mnorm', 'yes' / 'no',

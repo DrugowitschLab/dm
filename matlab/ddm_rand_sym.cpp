@@ -28,8 +28,6 @@
 
 #include "mex_helper.h"
 
-#include <cmath>
-
 
 /** the gateway function */
 void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
@@ -39,13 +37,11 @@ void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
     args.check_counts(nlhs, 2, 4, 5);
     const MexVector mu = args.vector(0, "mu");
     const MexVector bound = args.vector(1, "bound");
-    const double delta_t = args.scalar(2, "delta_t");
-    const int n = args.integer(3, "n");
+    const double delta_t = args.delta_t(2);
+    const int n = args.integer(3, "n", 1);
     const int seed = args.size() > 4 ? args.integer(4, "seed") : 0;
-    if (delta_t <= 0.0)
-        args.error("WrongInput", "delta_t needs to be larger than 0");
-    if (n <= 0)
-        args.error("WrongInput", "n needs to be larger than 0");
+    if (!(bound.data[0] > 0.0))
+        args.error("WrongInput", "bound(1) needs to be positive");
 
     /* draw samples */
     DMBase* dm = DMBase::create(mu.ext(), bound.ext(), delta_t);

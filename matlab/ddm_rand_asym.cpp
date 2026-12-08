@@ -30,8 +30,6 @@
 
 #include "mex_helper.h"
 
-#include <cmath>
-
 
 /** the gateway function */
 void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
@@ -42,13 +40,10 @@ void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
     const MexVector mu = args.vector(0, "mu");
     const MexVector b_lo = args.vector(1, "b_lo");
     const MexVector b_up = args.vector(2, "b_up");
-    const double delta_t = args.scalar(3, "delta_t");
-    const int n = args.integer(4, "n");
+    const double delta_t = args.delta_t(3);
+    const int n = args.integer(4, "n", 1);
     const int seed = args.size() > 5 ? args.integer(5, "seed") : 0;
-    if (delta_t <= 0.0)
-        args.error("WrongInput", "delta_t needs to be larger than 0");
-    if (n <= 0)
-        args.error("WrongInput", "n needs to be larger than 0");
+    args.check_bounds(b_lo, b_up);
 
     /* draw samples */
     DMBase* dm = DMBase::create(mu.ext(), ExtArray::const_array(1.0),

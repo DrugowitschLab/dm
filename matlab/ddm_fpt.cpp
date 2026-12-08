@@ -50,8 +50,6 @@
 
 #include "mex_helper.h"
 
-#include <cmath>
-
 
 /** the gateway function */
 void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
@@ -61,19 +59,18 @@ void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
     args.check_counts(nlhs, 2, 4, 7);
     const MexVector mu = args.vector(0, "mu");
     const MexVector bound = args.vector(1, "bound");
-    const double delta_t = args.scalar(2, "delta_t");
-    const double t_max = args.scalar(3, "t_max");
-    if (delta_t <= 0.0)
-        args.error("WrongInput", "delta_t needs to be larger than 0");
-    if (t_max <= delta_t)
-        args.error("WrongInput", "t_max needs to be larger than delta_t");
+    const double delta_t = args.delta_t(2);
+    const int n = args.steps(3, delta_t);
+    if (!(bound.data[0] > 0.0))
+        args.error("WrongInput", "bound(1) needs to be positive");
     /* weighted accumulation if a non-string fifth argument k is given */
     const bool weighted = args.size() > 4 && !args.is_string(4);
     const double k = weighted ? args.scalar(4, "k") : 0.0;
+    if (weighted && mu.data[0] == 0.0)
+        args.error("WrongInput", "a(1) must not be 0");
     const bool mnorm = args.mnorm(weighted ? 5 : 4);
 
     /* compute densities */
-    const int n = static_cast<int>(std::ceil(t_max / delta_t));
     DMBase* dm = weighted ? DMBase::createw(mu.ext(), bound.ext(), k, delta_t) :
                             DMBase::create(mu.ext(), bound.ext(), delta_t);
     mex_compute_pdf(*dm, n, mnorm, plhs[0], plhs[1]);

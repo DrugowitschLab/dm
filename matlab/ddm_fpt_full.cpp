@@ -47,8 +47,6 @@
 
 #include "mex_helper.h"
 
-#include <cmath>
-
 
 /** the gateway function */
 void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
@@ -63,21 +61,16 @@ void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
     const MexVector b_up = args.vector(3, "b_up");
     const MexVector b_lo_deriv = args.vector(4, "b_lo_deriv");
     const MexVector b_up_deriv = args.vector(5, "b_up_deriv");
-    const double delta_t = args.scalar(6, "delta_t");
-    const double t_max = args.scalar(7, "t_max");
-    if (delta_t <= 0.0)
-        args.error("WrongInput", "delta_t needs to be larger than 0");
-    if (t_max <= delta_t)
-        args.error("WrongInput", "t_max needs to be larger than delta_t");
+    const double delta_t = args.delta_t(6);
+    const int n = args.steps(7, delta_t);
+    args.check_positive(sig2, "sig2");
+    args.check_bounds(b_lo, b_up);
     /* leaky integration if a non-string ninth argument inv_leak is given */
     const bool has_inv_leak = args.size() > 8 && !args.is_string(8);
-    const double inv_leak = has_inv_leak ? args.scalar(8, "inv_leak") : 0.0;
-    if (inv_leak < 0.0)
-        args.error("WrongInput", "inv_leak needs to be non-negative");
+    const double inv_leak = has_inv_leak ? args.inv_leak(8) : 0.0;
     const bool mnorm = args.mnorm(has_inv_leak ? 9 : 8);
 
     /* compute densities; bound derivatives are 0 beyond the given vectors */
-    const int n = static_cast<int>(std::ceil(t_max / delta_t));
     DMBase* dm = inv_leak != 0.0 ?
         DMBase::create(mu.ext(), sig2.ext(), b_lo.ext(), b_up.ext(),
                        b_lo_deriv.ext(0.0), b_up_deriv.ext(0.0), delta_t, inv_leak) :

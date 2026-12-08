@@ -3,7 +3,7 @@ function tests = test_ddm_rand
 tests = {@sym_constant_vs_exact, @asym_constant_vs_exact, ...
          @full_constant_vs_exact, @sym_time_varying_vs_fpt, ...
          @asym_time_varying_vs_fpt, @full_leak_vs_fpt, @output_size, ...
-         @seed, @errors};
+         @seed, @errors, @invalid_values};
 end
 
 
@@ -150,4 +150,36 @@ expect_error(@() ddm_rand_full(0.5, 1, -1, 1, 1e-3, 10, 0, 1, 1), 'ddm_rand_full
 expect_error(@() ddm_rand_full(0.5, 1, -1, 1, 0, 10), 'ddm_rand_full:WrongInput');
 expect_error(@() ddm_rand_full(0.5, 1, -1, 1, 1e-3, 0), 'ddm_rand_full:WrongInput');
 expect_error(@() ddm_rand_full(0.5, 1, -1, 1, 1e-3, 10, -0.5), 'ddm_rand_full:WrongInput');
+end
+
+
+function invalid_values
+id = 'ddm_rand_sym:WrongInput';
+bad_counts = {0.5, 10.5, 2^31, Inf, NaN, -1};
+for i = 1:numel(bad_counts)
+    expect_error(@() ddm_rand_sym(0.5, 1, 1e-3, bad_counts{i}), id);
+end
+bad_seeds = {1.5, 2^31, -2^31 - 1, NaN};
+for i = 1:numel(bad_seeds)
+    expect_error(@() ddm_rand_sym(0.5, 1, 1e-3, 10, bad_seeds{i}), id);
+end
+% would not terminate with infinite bounds
+expect_error(@() ddm_rand_sym(0.5, Inf, 1e-3, 10), id);
+expect_error(@() ddm_rand_sym([0.5 0.5], [1 Inf], 1e-3, 10), id);
+expect_error(@() ddm_rand_sym(NaN, 1, 1e-3, 10), id);
+expect_error(@() ddm_rand_sym(0.5, 0, 1e-3, 10), id);
+expect_error(@() ddm_rand_sym(0.5, 1, Inf, 10), id);
+expect_error(@() ddm_rand_sym([], 1, 1e-3, 10), id);
+id = 'ddm_rand_asym:WrongInput';
+expect_error(@() ddm_rand_asym(0.5, 0.1, 1, 1e-3, 10), id);
+expect_error(@() ddm_rand_asym(0.5, -1, -0.1, 1e-3, 10), id);
+expect_error(@() ddm_rand_asym(0.5, -Inf, 1, 1e-3, 10), id);
+expect_error(@() ddm_rand_asym(0.5, -1, 1, 1e-3, 10.5), id);
+id = 'ddm_rand_full:WrongInput';
+expect_error(@() ddm_rand_full(0.5, 0, -1, 1, 1e-3, 10), id);
+expect_error(@() ddm_rand_full(0.5, [1 -1], -1, 1, 1e-3, 10), id);
+expect_error(@() ddm_rand_full(0.5, 1, 0.1, 1, 1e-3, 10), id);
+expect_error(@() ddm_rand_full(0.5, 1, -1, -0.1, 1e-3, 10), id);
+expect_error(@() ddm_rand_full(0.5, 1, -1, 1, 1e-3, 10, Inf), id);
+expect_error(@() ddm_rand_full(0.5, 1, -1, 1, 1e-3, 10, 0, 0.5), id);
 end

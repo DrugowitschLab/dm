@@ -36,8 +36,6 @@
 
 #include "mex_helper.h"
 
-#include <cmath>
-
 
 /** the gateway function */
 void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
@@ -49,16 +47,12 @@ void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
     const MexVector sig2 = args.vector(1, "sig2");
     const MexVector b_lo = args.vector(2, "b_lo");
     const MexVector b_up = args.vector(3, "b_up");
-    const double delta_t = args.scalar(4, "delta_t");
-    const int n = args.integer(5, "n");
-    const double inv_leak = args.size() > 6 ? args.scalar(6, "inv_leak") : 0.0;
+    const double delta_t = args.delta_t(4);
+    const int n = args.integer(5, "n", 1);
+    const double inv_leak = args.inv_leak(6);
     const int seed = args.size() > 7 ? args.integer(7, "seed") : 0;
-    if (delta_t <= 0.0)
-        args.error("WrongInput", "delta_t needs to be larger than 0");
-    if (n <= 0)
-        args.error("WrongInput", "n needs to be larger than 0");
-    if (inv_leak < 0.0)
-        args.error("WrongInput", "inv_leak needs to be non-negative");
+    args.check_positive(sig2, "sig2");
+    args.check_bounds(b_lo, b_up);
 
     /* draw samples */
     const ExtArray zero = ExtArray::const_array(0.0);
